@@ -13,6 +13,11 @@ import { api, useAuth } from '@/data/api';
 import { playAlarm, playNoise, stopNoise } from '@/audio/sounds';
 import { cancelNotification, notify, scheduleNotification, setTaskbarProgress } from '@/platform/bridge';
 import { sunlight } from '@/forest/forestStore';
+import { pushEnabled, schedulePush } from '@/platform/webpush';
+import { logNotification } from '@/app/notifications';
+
+/** With web push on, the server delivers the OS notification; avoid a duplicate. */
+const notifyUser = (title: string, body: string) => (pushEnabled() ? logNotification(title, body) : notify(title, body));
 import { t } from '@/i18n';
 
 interface TimerStore {
@@ -33,24 +38,39 @@ function taskLength(taskId: ID | null): number {
   return task?.pomodoroLength ?? cfg().pomodoroLength;
 }
 
-async function commit(s: M.TimerState) {
+/** When the local timer state last changed (for last-writer-wins sharing across devices). */
+let localUpdatedAt = 0;
+
+async function commit(s: M.TimerState, share = true) {
   useTimer.setState({ s, now: Date.now() });
-  await setMeta('timer', s);
+  if (share) localUpdatedAt = Date.now();
+  await setMeta('timer', { s, updatedAt: localUpdatedAt });
   sideEffects(s);
+  if (share) void pushShared(s);
 }
+
+/** Same session on two devices → same record id → one record after sync. */
+const recordId = (start: number) => `pomo-${Math.round(start)}`;
 
 function sideEffects(s: M.TimerState) {
   const st = settings();
   // White noise only while focusing.
   if (s.phase === 'work' && s.running) playNoise(st.whiteNoise, st.whiteNoiseVolume);
   else stopNoise();
-  // OS notification for the end of the phase (iOS background).
+  // Notification at the end of the phase while the app is in the background:
+  // local notification on the native iOS app, server push for the home-screen web app.
   const counting = s.running && s.segmentStart !== null && !(s.phase === 'work' && s.mode === 'stopwatch');
   if (counting) {
     const end = s.segmentStart! + (s.length - s.accumulated) * 1000;
     const isWork = s.phase === 'work';
-    void scheduleNotification(PHASE_END_NOTIFICATION, end, t(isWork ? 'pomo_done_title' : 'break_done_title'), t(isWork ? 'pomo_done_msg' : 'break_done_msg'));
-  } else void cancelNotification(PHASE_END_NOTIFICATION);
+    const title = t(isWork ? 'pomo_done_title' : 'break_done_title');
+    const body = t(isWork ? 'pomo_done_msg' : 'break_done_msg');
+    void scheduleNotification(PHASE_END_NOTIFICATION, end, title, body);
+    void schedulePush('timer', [{ key: 'timer', at: end, title, body }]);
+  } else {
+    void cancelNotification(PHASE_END_NOTIFICATION);
+    void schedulePush('timer', []);
+  }
   // Presence for groups ("Focusing…").
   if (useAuth.getState().auth) {
     const until = s.phase === 'work' && s.running ? Date.now() + 90_000 : 0;
@@ -68,20 +88,21 @@ async function handleEvents(events: M.TimerEvent[], fromBackground: boolean) {
   const st = settings();
   for (const e of events) {
     if (e.type === 'workFinished') {
-      await addPomodoro({ ...e.record, manual: false });
-      await sunlight('pomodoro', Math.round(e.record.duration / 60));
+      const id = recordId(e.record.start);
+      await addPomodoro({ ...e.record, manual: false }, id);
+      await sunlight('pomodoro', Math.round(e.record.duration / 60), id);
       if (!fromBackground) {
         playAlarm(st.workAlarm, st.alarmVolume);
-        notify(t('pomo_done_title'), t('pomo_done_msg'));
+        notifyUser(t('pomo_done_title'), t('pomo_done_msg'));
       }
     } else if (e.type === 'breakFinished') {
       if (!fromBackground) {
         playAlarm(st.breakAlarm, st.alarmVolume);
-        notify(t('break_done_title'), t('break_done_msg'));
+        notifyUser(t('break_done_title'), t('break_done_msg'));
       }
     } else if (e.type === 'milestone') {
       playAlarm(st.workAlarm, st.alarmVolume);
-      notify(t('milestone_title', formatDuration(e.seconds)), t('milestone_msg'));
+      notifyUser(t('milestone_title', formatDuration(e.seconds)), t('milestone_msg'));
     }
   }
 }
@@ -107,8 +128,11 @@ async function onTick(fromBackground = false) {
 }
 
 export async function initTimer() {
-  const saved = await getMeta<M.TimerState | null>('timer', null);
-  const base = saved ?? { ...M.initialTimer(), length: cfg().pomodoroLength * 60, mode: cfg().timerMode };
+  const saved = await getMeta<{ s: M.TimerState; updatedAt: number } | M.TimerState | null>('timer', null);
+  // Older versions stored the bare state.
+  const st = saved && 's' in saved ? saved.s : (saved as M.TimerState | null);
+  localUpdatedAt = saved && 's' in saved ? saved.updatedAt : 0;
+  const base = st ?? { ...M.initialTimer(), length: cfg().pomodoroLength * 60, mode: cfg().timerMode };
   useTimer.setState({ s: base, now: Date.now() });
   // Catch up with time that passed while the app was closed; alarms were already shown by the OS (iOS) or are stale.
   await onTick(true);
@@ -116,8 +140,50 @@ export async function initTimer() {
   clearInterval(loop);
   loop = setInterval(() => void onTick(), 500);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void onTick();
+    if (document.visibilityState === 'visible') {
+      void onTick();
+      void pullShared();
+    }
   });
+  // Live timer across devices: poll while visible.
+  setInterval(() => {
+    if (document.visibilityState === 'visible') void pullShared();
+  }, 10_000);
+  void pullShared();
+}
+
+// ---------------- sharing the running timer between devices ----------------
+
+async function pushShared(s: M.TimerState) {
+  if (!useAuth.getState().auth) return;
+  try {
+    await api('/timer', { method: 'PUT', body: { updatedAt: localUpdatedAt, state: s } });
+  } catch {
+    /* offline */
+  }
+}
+
+/** Adopt the timer started/paused/stopped on another device (last writer wins). */
+export async function pullShared() {
+  if (!useAuth.getState().auth) return;
+  try {
+    const r = await api<{ updatedAt: number; state: M.TimerState | null }>('/timer');
+    if (!r.state) {
+      if (localUpdatedAt) void pushShared(useTimer.getState().s);
+      return;
+    }
+    if (r.updatedAt > localUpdatedAt) {
+      localUpdatedAt = r.updatedAt;
+      // Catch up silently: the device that owned the phase already alerted.
+      const caught = M.tick(r.state, cfg(), Date.now(), taskLength(r.state.taskId));
+      await handleEvents(caught.events, true);
+      await commit(caught.state, false);
+    } else if (r.updatedAt < localUpdatedAt) {
+      void pushShared(useTimer.getState().s);
+    }
+  } catch {
+    /* offline */
+  }
 }
 
 // ---------------- commands ----------------
@@ -137,8 +203,9 @@ export const skipBreak = () => commit(M.skipBreak(useTimer.getState().s, cfg()))
 export async function finishStopwatch() {
   const r = M.finishStopwatch(useTimer.getState().s, cfg(), Date.now());
   if (r.record) {
-    await addPomodoro({ ...r.record, manual: false });
-    await sunlight('pomodoro', Math.round(r.record.duration / 60));
+    const id = recordId(r.record.start);
+    await addPomodoro({ ...r.record, manual: false }, id);
+    await sunlight('pomodoro', Math.round(r.record.duration / 60), id);
   }
   await commit(r.state);
 }

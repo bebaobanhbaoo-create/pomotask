@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import type { Env } from './app';
 
 export interface Mail {
   to: string;
@@ -6,25 +6,24 @@ export interface Mail {
   text: string;
   html: string;
 }
-export type SendMail = (m: Mail) => Promise<void>;
 
 /**
- * SMTP mailer configured by env:
- *   SMTP_URL   e.g. smtps://user:pass@smtp.example.com:465
- *   MAIL_FROM  e.g. "Pomotask <no-reply@example.com>"
- * Without SMTP_URL the message is printed to the console (development).
+ * Send email through Resend's HTTP API (free tier) when RESEND_API_KEY is set.
+ * For personal use, Resend's test sender (onboarding@resend.dev) can deliver to
+ * the address of the Resend account itself, so no domain is needed.
+ * Without a key the message is only logged (visible with `wrangler tail`).
  */
-export function createMailer(env = process.env): SendMail {
-  if (!env.SMTP_URL) {
-    return async (m) => {
-      console.log(`[mail] (SMTP_URL not set) to=${m.to} subject=${m.subject}\n${m.text}`);
-    };
+export async function sendMail(env: Env, m: Mail, fetcher: typeof fetch = fetch): Promise<void> {
+  if (!env.RESEND_API_KEY) {
+    console.log(`[mail] (RESEND_API_KEY not set) to=${m.to} subject=${m.subject}\n${m.text}`);
+    return;
   }
-  const transport = nodemailer.createTransport(env.SMTP_URL);
-  const from = env.MAIL_FROM ?? 'Pomotask <no-reply@localhost>';
-  return async (m) => {
-    await transport.sendMail({ from, ...m });
-  };
+  const res = await fetcher('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: env.MAIL_FROM ?? 'Pomotask <onboarding@resend.dev>', to: [m.to], subject: m.subject, text: m.text, html: m.html }),
+  });
+  if (!res.ok) throw new Error(`resend ${res.status}: ${await res.text()}`);
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -37,7 +36,7 @@ export function resetEmail(link: string): Omit<Mail, 'to'> {
   };
 }
 
-/** Self-contained reset page served by the sync server (no external assets). */
+/** Self-contained reset page (no external assets). Posts to ./auth/reset relative to /api/reset. */
 export function resetPage(token: string): string {
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Đặt lại mật khẩu – Pomotask</title>
@@ -54,7 +53,7 @@ button{width:100%;height:42px;margin-top:18px;border:0;border-radius:8px;backgro
 <label for="b">Nhập lại mật khẩu mới</label><input id="b" type="password" autocomplete="new-password" required>
 <button type="submit">Lưu mật khẩu</button><div id="msg" role="alert"></div></form>
 <script>
-const token=${JSON.stringify(token)};const f=document.getElementById('f'),m=document.getElementById('msg');
+const token=${JSON.stringify(token).replace(/</g, '\\u003c')};const f=document.getElementById('f'),m=document.getElementById('msg');
 f.addEventListener('submit',async e=>{e.preventDefault();const a=document.getElementById('a').value,b=document.getElementById('b').value;m.className='';
 if(a.length<6||a.length>18){m.textContent='Mật khẩu phải có 6–18 ký tự.';return}if(a!==b){m.textContent='Hai mật khẩu không khớp.';return}
 const r=await fetch('auth/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,password:a})}).catch(()=>null);

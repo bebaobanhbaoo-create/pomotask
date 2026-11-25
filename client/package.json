@@ -1,7 +1,7 @@
 {
   "name": "@pomotask/client",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Pomotask",
   "author": "Pomotask",
   "type": "module",
@@ -11,6 +11,7 @@
     "build": "tsc -p . --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "e2e": "playwright test",
     "typecheck": "tsc -p . --noEmit",
     "desktop": "vite build && electron .",
     "dist:win": "vite build && electron-builder --win nsis",
@@ -51,6 +52,7 @@
   "devDependencies": {
     "@capacitor/cli": "^7.6.10",
     "@capacitor/ios": "^7.6.10",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.10",
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",

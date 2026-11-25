@@ -4,7 +4,7 @@ import { nextOccurrence } from './repeat';
 import { defaultsForNewTask, listStats, smartListMatches, sortTasks, tasksForList } from './lists';
 import * as T from './timer';
 import { summary, focusChart, goalStats, rangeFor } from './reports';
-import { collectReady, DAY_MS, initialForest, registerLogin, treeStage, addDrop } from './forest';
+import { collectReady, DAY_MS, initialForest, registerLogin, treeStage, addDrop, mergeForest, normalizeForest } from './forest';
 import type { Pomodoro, Project, Task } from './types';
 
 const base = { updatedAt: 0, deleted: false, dirty: 0 as const };
@@ -199,5 +199,25 @@ describe('forest', () => {
     expect(collectReady(f, t + DAY_MS + 2).grams).toBe(0); // above remaining cap
     expect(treeStage(0)).toBe(0);
     expect(treeStage(1000)).toBe(4);
+  });
+  it('merges two devices without double counting', () => {
+    const t = new Date(2026, 10, 25, 9).getTime();
+    // Both devices log in the same day and generate the same pomodoro drop.
+    let a = registerLogin(initialForest(), t);
+    let b = registerLogin(initialForest(), t + 5000);
+    a = addDrop(a, 'pomodoro', 25, t, 'pomo-1');
+    b = addDrop(b, 'pomodoro', 25, t + 10, 'pomo-1');
+    b = addDrop(b, 'task', 5, t, 'task-x');
+    expect(mergeForest(a, b).drops).toHaveLength(4); // login, streak, pomo-1, task-x
+    // Each collects on its own device, offline.
+    const ra = collectReady(a, t + DAY_MS + 1).state; // 30+6+25
+    const rb = collectReady(b, t + DAY_MS + 2).state; // 30+6+25+5
+    const m = mergeForest(ra, rb);
+    expect(m.collected).toBe(66);
+    expect(mergeForest(m, ra).collected).toBe(66);
+    expect(m.drops.every((d) => d.collectedAt !== null)).toBe(true);
+    // Legacy state without ledger keeps its total.
+    expect(normalizeForest({ collected: 120 } as never).collected).toBe(120);
+    expect(addDrop(m, 'pomodoro', 25, t, 'pomo-1')).toBe(m);
   });
 });

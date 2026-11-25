@@ -1,0 +1,18 @@
+{
+  "name": "@pomotask/worker",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Pomotask backend on Cloudflare Workers + D1 (free tier): sync, account, web push, forest, ranking, groups",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "migrate:local": "wrangler d1 migrations apply pomotask --local",
+    "migrate:remote": "wrangler d1 migrations apply pomotask --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261125.1",
+    "wrangler": "^4.168.0"
+  }
+}

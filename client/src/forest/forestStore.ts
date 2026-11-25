@@ -1,30 +1,32 @@
 import { create } from 'zustand';
-import { addDrop, collectReady, initialForest, registerLogin, type ForestState, type SunSource } from '@/core/forest';
+import { addDrop, collectReady, initialForest, mergeForest, normalizeForest, registerLogin, type ForestState, type SunSource } from '@/core/forest';
 import { getMeta, setMeta } from '@/data/db';
 import { api, useAuth } from '@/data/api';
 
 interface Store {
   forest: ForestState;
-  updatedAt: number;
 }
-export const useForest = create<Store>(() => ({ forest: initialForest(), updatedAt: 0 }));
+export const useForest = create<Store>(() => ({ forest: initialForest() }));
+
+async function setLocal(forest: ForestState) {
+  useForest.setState({ forest });
+  await setMeta('forest', { forest });
+}
 
 async function save(forest: ForestState) {
-  const updatedAt = Date.now();
-  useForest.setState({ forest, updatedAt });
-  await setMeta('forest', { forest, updatedAt });
-  void pushForest();
+  await setLocal(forest);
+  void syncForest();
 }
 
 export async function loadForest() {
-  const saved = await getMeta<Store | null>('forest', null);
-  if (saved) useForest.setState(saved);
-  await pullForest();
+  const saved = await getMeta<{ forest: ForestState } | null>('forest', null);
+  if (saved) useForest.setState({ forest: normalizeForest(saved.forest) });
   await save(registerLogin(useForest.getState().forest, Date.now()));
 }
 
-export async function sunlight(source: SunSource, grams: number) {
-  await save(addDrop(useForest.getState().forest, source, grams, Date.now()));
+/** Add sunlight; `id` makes the drop unique across devices (e.g. pomo-<record id>). */
+export async function sunlight(source: SunSource, grams: number, id?: string) {
+  await save(addDrop(useForest.getState().forest, source, grams, Date.now(), id));
 }
 
 export async function collect(): Promise<number> {
@@ -33,31 +35,26 @@ export async function collect(): Promise<number> {
   return r.grams;
 }
 
-/** Forest state is one document per account; last writer wins. */
-async function pullForest() {
-  if (!useAuth.getState().auth) return;
-  try {
-    const r = await api<{ updatedAt: number; state: ForestState | null }>('/forest');
-    if (r.state && r.updatedAt > useForest.getState().updatedAt) {
-      useForest.setState({ forest: r.state, updatedAt: r.updatedAt });
-      await setMeta('forest', { forest: r.state, updatedAt: r.updatedAt });
+let syncing: Promise<void> | null = null;
+
+/**
+ * The server merges what we send with what it has (union of drops and the
+ * collection ledger) and returns the result, so nothing is lost or counted twice.
+ */
+export function syncForest(): Promise<void> {
+  if (!useAuth.getState().auth) return Promise.resolve();
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      const sent = useForest.getState().forest;
+      const r = await api<{ state: ForestState }>('/forest', { method: 'PUT', body: { state: sent } });
+      // Merge again in case the local state changed during the request.
+      await setLocal(mergeForest(useForest.getState().forest, r.state));
+    } catch {
+      /* offline: retried on the next change or sync */
+    } finally {
+      syncing = null;
     }
-  } catch {
-    /* offline */
-  }
+  })();
+  return syncing;
 }
-
-async function pushForest() {
-  if (!useAuth.getState().auth) return;
-  const { forest, updatedAt } = useForest.getState();
-  try {
-    await api('/forest', { method: 'PUT', body: { updatedAt, state: forest } });
-  } catch {
-    /* retried on next change */
-  }
-}
-
-export const syncForest = async () => {
-  await pullForest();
-  await pushForest();
-};

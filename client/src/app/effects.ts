@@ -6,6 +6,7 @@ import { sunlight } from '@/forest/forestStore';
 import { detachTask } from '@/timer/timerStore';
 import { cancelNotification, haptic, intId, notify, scheduleNotification } from '@/platform/bridge';
 import { getMeta, setMeta } from '@/data/db';
+import { pushEnabled, schedulePush, usePush } from '@/platform/webpush';
 import { TASK_SUN } from '@/core/forest';
 import { t } from '@/i18n';
 import type { ID } from '@/core/types';
@@ -14,7 +15,7 @@ export async function completeTaskFx(id: ID) {
   if (settings().playCompleteSound) playComplete(settings().alarmVolume);
   void haptic();
   await completeTask(id);
-  await sunlight('task', TASK_SUN);
+  await sunlight('task', TASK_SUN, `task-${id}`);
   await detachTask(id);
 }
 
@@ -36,7 +37,8 @@ export async function startReminders() {
     const tasks = Object.values(useData.getState().tasks);
     for (const task of tasks) {
       if (task.deleted || task.completed || !task.reminderAt) continue;
-      if (task.reminderAt > lastCheck && task.reminderAt <= now) notify(t('reminder_title'), task.name);
+      // With web push on, the server already delivers the reminder.
+      if (task.reminderAt > lastCheck && task.reminderAt <= now && !pushEnabled()) notify(t('reminder_title'), task.name);
     }
     lastCheck = now;
     await setMeta('reminderCheck', now);
@@ -55,7 +57,16 @@ export async function startReminders() {
       scheduled.add(id);
       void scheduleNotification(id, r.at, t('reminder_title'), r.name);
     }
+    // Home-screen web app: the server sends the reminder as a push notification.
+    const horizon = Date.now() + 60 * 86_400_000;
+    const jobs = Object.values(useData.getState().tasks)
+      .filter((x) => !x.deleted && !x.completed && x.reminderAt && x.reminderAt > Date.now() && x.reminderAt < horizon)
+      .sort((a, b) => a.reminderAt! - b.reminderAt!)
+      .slice(0, 500)
+      .map((x) => ({ key: `rem:${x.id}`, at: x.reminderAt!, title: t('reminder_title'), body: x.name }));
+    void schedulePush('rem:', jobs);
   };
+  usePush.subscribe(() => reschedule());
   let timer: ReturnType<typeof setTimeout> | undefined;
   useData.subscribe((s, prev) => {
     if (s.tasks === prev.tasks) return;

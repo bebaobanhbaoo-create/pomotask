@@ -1,0 +1,31 @@
+# Pomotask on Cloudflare (free tier).
+# `node scripts/deploy.mjs` fills in database_id and secrets; see docs/DEPLOY.md.
+name = "pomotask"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# The web app (client/dist) is served by the same Worker; the API lives under /api.
+[assets]
+directory = "../client/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pomotask"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Every minute: send due push notifications (timer end, reminders) and housekeeping.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+# Contact for push services (required by the Web Push spec).
+VAPID_SUBJECT = "mailto:admin@example.com"
+# PBKDF2 iterations for password hashing (kept moderate for the free plan's CPU limit).
+PBKDF2_ITERATIONS = "25000"
+# Optional: newest Windows installer version + where to download it ("Phiên bản mới" prompt).
+DESKTOP_VERSION = ""
+DESKTOP_DOWNLOAD_URL = ""

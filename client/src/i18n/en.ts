@@ -404,6 +404,20 @@ export const en = {
   default_due: 'Default due date for new tasks',
   focus_of_subtask: 'Focus time: {0}',
   long_press_hint: 'Press and hold a task for more actions',
+  upg_title: 'New version',
+  upg_msg: 'A new Pomotask version for Windows is available. Please update for a better experience.',
+  upg_now: 'Update Now',
+  record_kind: 'Record type',
+  record_kind_pomo: 'Pomodoro (counts as a pomodoro)',
+  record_kind_focus: 'Focus time (count-up)',
+  shortcuts: 'Keyboard shortcuts',
+  shortcuts_list: 'N: new task  ·  Ctrl+F: search  ·  Space: start / pause timer  ·  Esc: close',
+  push_title: 'Notifications in the background',
+  push_hint: 'Timer and reminder alerts even when the app is closed (sent by the server)',
+  push_needs_install: 'On iPhone: open in Safari → Share → "Add to Home Screen", then open the app from the Home Screen to enable',
+  push_need_signin: 'Sign in to enable',
+  push_denied: 'Notification permission was not granted. Enable it in iPhone Settings → Notifications → Pomotask',
+  err_too_many: 'Too many attempts. Wait 15 minutes and try again.',
 };
 
 export type Dict = typeof en;

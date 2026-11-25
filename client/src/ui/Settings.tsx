@@ -2,7 +2,10 @@ import type { ReactNode } from 'react';
 import { Check, Crown, Info, Palette, SlidersHorizontal, Timer, User, List, Play } from 'lucide-react';
 import { useData, useSettings, updateSettings } from '@/data/store';
 import { updateProject } from '@/data/actions';
-import { closeModal, useUI, type SettingsTab } from '@/app/ui';
+import { closeModal, toast, useUI, type SettingsTab } from '@/app/ui';
+import { disablePush, enablePush, usePush } from '@/platform/webpush';
+import { useAuth } from '@/data/api';
+import { errText } from './Account';
 import { ALARM_IDS, NOISES, playAlarm, previewNoise } from '@/audio/sounds';
 import { refreshIdle } from '@/timer/timerStore';
 import { ALL_SMART_LISTS } from '@/core/lists';
@@ -26,7 +29,7 @@ const TABS: { id: SettingsTab; icon: ReactNode; label: Key }[] = [
   { id: 'about', icon: <Info size={16} />, label: 'about' },
 ];
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 export function SettingsModal() {
   const tab = useUI((s) => s.settingsTab);
@@ -91,6 +94,7 @@ function General() {
   const st = useSettings();
   return (
     <div>
+      <PushRow />
       <Row label={t('play_complete_sound')}>
         <Switch on={st.playCompleteSound} onChange={(v) => void updateSettings({ playCompleteSound: v })} label={t('play_complete_sound')} />
       </Row>
@@ -123,7 +127,37 @@ function General() {
           <p className="small muted">{t('close_to_tray')}</p>
         </>
       )}
+      {!window.matchMedia('(hover: none)').matches && (
+        <>
+          <div className="set-title">{t('shortcuts')}</div>
+          <p className="small muted">{t('shortcuts_list')}</p>
+        </>
+      )}
     </div>
+  );
+}
+
+function PushRow() {
+  const push = usePush();
+  const auth = useAuth((s) => s.auth);
+  if (push.support === 'unsupported') return null;
+  const hint = push.support === 'needs-install' ? t('push_needs_install') : !auth ? t('push_need_signin') : t('push_hint');
+  return (
+    <Row label={t('push_title')} hint={hint}>
+      <Switch
+        on={push.enabled}
+        label={t('push_title')}
+        onChange={async (v) => {
+          if (push.support !== 'ok' || !auth) return;
+          if (!v) return void disablePush();
+          try {
+            if (!(await enablePush())) toast(t('push_denied'));
+          } catch (e) {
+            toast(errText(e));
+          }
+        }}
+      />
+    </Row>
   );
 }
 

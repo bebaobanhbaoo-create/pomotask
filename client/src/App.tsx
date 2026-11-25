@@ -10,6 +10,7 @@ import { t, useT } from '@/i18n';
 import { Sidebar } from '@/ui/Sidebar';
 import { MainList } from '@/ui/MainList';
 import { CalendarView } from '@/ui/CalendarView';
+import { useShortcuts } from '@/app/shortcuts';
 import { TaskDetail } from '@/ui/TaskDetail';
 import { MiniTimer, TimerScreen } from '@/ui/TimerScreen';
 import { SettingsModal } from '@/ui/Settings';
@@ -142,6 +143,7 @@ function MobileMe() {
 export default function App() {
   useT();
   useAppearance();
+  useShortcuts();
   const ready = useData((s) => s.ready);
   const mobile = useIsMobile();
   const selected = useUI((s) => s.selectedTaskId);

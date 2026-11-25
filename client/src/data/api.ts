@@ -10,7 +10,19 @@ export interface Auth {
   avatar: string | null;
 }
 
-export const DEFAULT_SERVER = (import.meta.env?.VITE_SYNC_URL as string | undefined) ?? 'http://localhost:8787';
+/**
+ * Default API address:
+ * - VITE_SYNC_URL when set at build time (Windows installer → your Cloudflare URL)
+ * - same origin + /api when the app is served by the Worker (iPhone home-screen app)
+ * - the local `wrangler dev` otherwise (development)
+ */
+function defaultServer(): string {
+  const fromEnv = import.meta.env?.VITE_SYNC_URL as string | undefined;
+  if (fromEnv) return fromEnv.replace(/\/+$/, '');
+  if (typeof location !== 'undefined' && location.protocol.startsWith('http') && location.port !== '5173') return `${location.origin}/api`;
+  return 'http://localhost:8787/api';
+}
+export const DEFAULT_SERVER = defaultServer();
 
 interface AuthState {
   auth: Auth | null;

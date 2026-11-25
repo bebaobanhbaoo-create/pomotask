@@ -1,18 +1,19 @@
 {
   "name": "pomotask",
   "private": true,
-  "version": "0.1.0",
-  "description": "Pomotask – to-do list + Pomodoro timer, offline-first, Windows & iPhone",
+  "version": "0.2.0",
+  "description": "Pomotask - to-do list + Pomodoro timer, offline-first, Windows & iPhone, free Cloudflare backend",
   "workspaces": [
     "client",
-    "server"
+    "worker"
   ],
   "scripts": {
     "dev": "npm run dev -w client",
-    "dev:server": "npm run dev -w server",
+    "dev:api": "npm run build -w client && npm run migrate:local -w worker && npm run dev -w worker",
     "build": "npm run build -w client",
-    "test": "npm run test -w client && npm run test -w server",
-    "typecheck": "npm run typecheck -w client && npm run typecheck -w server",
+    "test": "npm run test -w client && npm run test -w worker",
+    "typecheck": "npm run typecheck -w client && npm run typecheck -w worker",
+    "deploy": "node scripts/deploy.mjs",
     "desktop": "npm run desktop -w client",
     "dist:win": "npm run dist:win -w client"
   }

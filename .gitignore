@@ -9,3 +9,9 @@ client/ios/App/Pods/
 coverage/
 *.exe
 !client/electron/**
+worker/.dev.vars
+worker/.wrangler/
+worker/.deploy-secrets.json
+worker/.secrets-upload.json
+client/test-results/
+client/playwright-report/

@@ -39,6 +39,12 @@
 - **Ngôn ngữ**: theo yêu cầu, ứng dụng chỉ dùng **tiếng Việt** (không tái tạo 30 ngôn ngữ của bản gốc).
 - Chưa làm: âm nền thu thật cho Quán cà phê/Thư viện/Lớp học (cần nguồn âm thanh có giấy phép).
 
+### 1.3 Triển khai cho một người dùng (Windows + iPhone, không Mac, miễn phí)
+- **iPhone**: web app cài từ Safari ("Thêm vào MH chính"), không cần Mac hay tài khoản Apple trả phí. Thông báo khi app chạy nền đi qua **Web Push** do server gửi đúng giờ (iOS 16.4 trở lên).
+- **Backend**: Cloudflare Workers + D1 (gói miễn phí) thay cho server Node; cùng giao thức. Giao diện web được phục vụ cùng địa chỉ (`/api` cho API).
+- **Nhóm 2 đã làm**: hợp nhất theo từng trường; Rừng hợp nhất không mất/không trùng; timer đồng bộ trực tiếp giữa máy; chặn dò mật khẩu (10 lần/15 phút/email, 30/IP); dọn tombstone sau 180 ngày; sao lưu bằng D1 Time Travel (7 ngày); báo phiên bản mới cho bản Windows; chọn loại bản ghi thủ công; phím tắt (N, Ctrl+F, Space, Esc); kiểm thử giao diện tự động.
+- Chưa làm: ký số bộ cài Windows (cần chứng chỉ trả phí); quyết định có khoá Premium hay không (hiện mở toàn bộ).
+
 ## 2. Bố cục giao diện (desktop)
 
 - **Header**: avatar + "Đăng nhập | Đăng ký" (trái); phải: Premium, Nhóm, Rừng, Bảng xếp hạng, Báo cáo, Thông báo, Cài đặt.

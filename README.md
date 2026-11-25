@@ -1,77 +1,45 @@
 # Pomotask
 
-To-do list + Pomodoro timer, functionally equivalent to Focus To-Do 7.1.0 (phase 1),
-built from scratch. Runs on **Windows** (Electron) and **iPhone** (Capacitor), works fully
-**offline**, and syncs through a **self-hosted server**.
+To-do list + Pomodoro timer, functionally equivalent to Focus To-Do 7.1.0, built from scratch.
+Vietnamese UI. Works fully **offline** and syncs through **your own free Cloudflare backend**.
 
-No proprietary code, images, sounds, fonts or backend of the reference app are used:
-sounds are synthesized with Web Audio, icons come from Lucide (MIT), timer backgrounds
-are CSS gradients, and the sync server is our own.
+- **Windows**: Electron app (tray, notifications, taskbar progress), installer `.exe`
+- **iPhone**: home-screen web app (Safari → Add to Home Screen) – no Mac or paid Apple account needed;
+  timer/reminder alerts arrive as Web Push from the backend even when the app is closed
+- **Backend**: Cloudflare Workers + D1 (free tier) – sync with field-level merge, account,
+  password reset, push scheduling, forest, rankings, groups; also serves the web app
 
-- Specification: [docs/SPEC.md](docs/SPEC.md)
-- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+No proprietary code, images, sounds, fonts or backend of the reference app are used.
+
+- **Cài đặt cho riêng bạn (tiếng Việt): [docs/DEPLOY.md](docs/DEPLOY.md)**
+- Specification: [docs/SPEC.md](docs/SPEC.md) · Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## Requirements
 
-- Node.js **24+** (the server uses the built-in `node:sqlite`)
-- Windows build: nothing else
-- iPhone build: a Mac with Xcode 16+ (Apple does not allow building iOS apps on Windows)
+Node.js 24+, Windows. A free Cloudflare account for deployment.
 
-## Quick start
+## Develop
 
 ```powershell
 npm install
-npm run dev:server     # sync server on http://localhost:8787
-npm run dev            # web UI on http://localhost:5173
+npm run dev:api        # Worker + local D1 + built app on http://localhost:8787
+npm run dev            # UI with hot reload on http://localhost:5173 (talks to :8787/api)
 ```
 
-## Tests
+## Test
 
 ```powershell
-npm test               # core logic + 2-device sync integration (client) and API tests (server)
+npm test               # core logic, 2-device sync integration, Worker API, Web Push crypto
 npm run typecheck
+npm run e2e -w client  # UI tests in Microsoft Edge (Playwright)
 ```
 
-## Windows app
+## Deploy / build
 
 ```powershell
-npm run desktop        # build and run in Electron
-npm run dist:win       # build the installer → client/release/Pomotask Setup x.y.z.exe
+npx wrangler login     # once
+npm run deploy         # creates D1, secrets, migrations, builds and deploys
+$env:VITE_SYNC_URL="https://pomotask.<you>.workers.dev/api"; npm run dist:win   # Windows installer
 ```
 
-Closing the window keeps the app in the system tray (like the reference app);
-use the tray menu → Quit to exit.
-
-## iPhone app
-
-On a Mac, after `npm install`:
-
-```bash
-cd client
-npm run ios:sync       # build web assets + update the Xcode project
-npx cap open ios       # opens Xcode → pick your team → Run on device
-```
-
-Notes:
-- Timer end and task reminders are delivered as local notifications, so they work while the app is suspended.
-- Without a Mac you can still use the app on iPhone as a PWA: host `client/dist` over HTTPS and "Add to Home Screen" in Safari.
-
-## Sync server
-
-```powershell
-cd server
-$env:PORT=8787; $env:DATA_DIR="D:\pomotask-data"; npm start
-```
-
-- Data lives in `DATA_DIR/pomotask.db` (SQLite); a token secret is generated in `DATA_DIR/secret` on first run (or set `TOKEN_SECRET`).
-- Password-reset emails: set `SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com:465`), `MAIL_FROM` and `PUBLIC_URL` (the server's public address, used in the emailed link). Without `SMTP_URL` the email is printed to the server console.
-- Put it behind HTTPS (e.g. Caddy/nginx) for real use. The iPhone app may only use plain HTTP for local-network addresses.
-- In the app: **Sign In → Sync server** to point a device to your server URL.
-
-Sync is offline-first: every change is written to the device first and pushed when online
-(on change, every 60 s, when the network returns). Conflicts resolve per record by last-writer-wins.
-
-## Phase-1 notes
-
-- All Premium features are implemented and unlocked (no payment integration).
-- Features that only exist in newer Focus To-Do releases (Strict mode, widgets, Live Activities, Apple Watch, app blocking…) are listed in the spec's backlog for phase 2.
+The `client/ios` Capacitor project is kept for a possible native build later (needs a Mac or cloud macOS).

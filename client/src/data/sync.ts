@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { ENTITY_NAMES, type EntityMap, type EntityName } from '@/core/types';
 import { api, ApiError, saveAuth, useAuth, type Auth } from './api';
 import { getMeta, setMeta } from './db';
+import { disablePush, usePush } from '@/platform/webpush';
 import { applyRemote, clearLocal, dirtyRecords, hasDirty, markClean, onLocalChange } from './store';
 
 type Changes = { [K in EntityName]?: EntityMap[K][] };
@@ -122,6 +123,8 @@ export async function signIn(email: string, password: string) {
 
 /** Sign out. Local data stays on the device (it belongs to the last account and is wiped if another signs in). */
 export async function signOut() {
+  // Stop server pushes to this device for the old account.
+  if (usePush.getState().enabled) await disablePush().catch(() => undefined);
   await saveAuth(null);
   await setMeta('syncCursor', 0);
 }

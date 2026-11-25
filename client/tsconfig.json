@@ -17,5 +17,7 @@
     "types": ["vite/client", "node"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts"],
+  // Imports the Worker (typechecked in worker/ with Cloudflare types).
+  "exclude": ["src/data/sync.test.ts"]
 }

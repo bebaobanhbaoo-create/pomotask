@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-// The real sync server, in-process.
-import { openDb } from '../../../server/src/db.ts';
-import { createApp } from '../../../server/src/app.ts';
+// The real Worker API, in-process, on a D1 stand-in.
+import { handleApi, type Env } from '../../../worker/src/app';
+import { FakeD1 } from '../../../worker/test/d1';
 import { useDatabase } from './db';
 import { loadAll, useData, hasDirty } from './store';
 import { setServerUrl, useAuth } from './api';
@@ -14,9 +14,22 @@ let server: Server;
 let base = '';
 
 beforeAll(async () => {
-  server = createServer(createApp({ db: openDb(':memory:'), secret: 's' }));
+  const env: Env = { DB: new FakeD1() as unknown as D1Database, TOKEN_SECRET: 's', PBKDF2_ITERATIONS: '10000' };
+  // Bridge Node's http server to the Worker's fetch-style handler.
+  server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const url = `http://${req.headers.host}${req.url}`;
+    const r = await handleApi(
+      new Request(url, { method: req.method, headers: req.headers as Record<string, string>, body: ['GET', 'HEAD'].includes(req.method!) ? undefined : Buffer.concat(chunks) }),
+      env,
+      new URL(url).pathname.replace(/^\/api/, ''),
+    );
+    res.writeHead(r.status, Object.fromEntries(r.headers));
+    res.end(Buffer.from(await r.arrayBuffer()));
+  });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 });
 afterAll(() => server.close());
 

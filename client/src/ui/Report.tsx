@@ -152,13 +152,14 @@ export function RecordDialog({ record, onClose }: { record: Pomodoro | null; onC
   const [taskId, setTaskId] = useState(record?.taskId ?? '');
   const [start, setStart] = useState(toLocalInput(record?.start ?? Date.now() - st.pomodoroLength * 60000));
   const [minutes, setMinutes] = useState(record ? Math.round(record.duration / 60) : st.pomodoroLength);
+  const [kind, setKind] = useState<Pomodoro['kind']>(record?.kind ?? 'countdown');
   const tasks = Object.values(tasksMap).filter((x) => !x.deleted).sort((a, b) => Number(a.completed) - Number(b.completed) || b.createdAt - a.createdAt);
   const save = async () => {
     const s = new Date(start).getTime();
     if (!Number.isFinite(s) || minutes <= 0) return;
     const data = { taskId: taskId || null, start: s, end: s + minutes * 60000, duration: minutes * 60 };
-    if (record) await updatePomodoro(record.id, { ...data, manual: true });
-    else await addPomodoro({ ...data, subtaskId: null, manual: true, kind: minutes === st.pomodoroLength ? 'countdown' : 'stopwatch' });
+    if (record) await updatePomodoro(record.id, { ...data, kind, manual: true });
+    else await addPomodoro({ ...data, subtaskId: null, manual: true, kind });
     onClose();
   };
   return (
@@ -195,6 +196,13 @@ export function RecordDialog({ record, onClose }: { record: Pomodoro | null; onC
         <label className="field">
           <span>{t('record_length')}</span>
           <input className="input" type="number" min={1} max={720} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
+        </label>
+        <label className="field">
+          <span>{t('record_kind')}</span>
+          <select className="select" value={kind} onChange={(e) => setKind(e.target.value as Pomodoro['kind'])}>
+            <option value="countdown">{t('record_kind_pomo')}</option>
+            <option value="stopwatch">{t('record_kind_focus')}</option>
+          </select>
         </label>
       </div>
     </Modal>

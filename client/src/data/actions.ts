@@ -224,8 +224,11 @@ export async function deleteSubtask(id: ID) {
 
 // ---------- focus records ----------
 
-export async function addPomodoro(rec: Omit<Pomodoro, 'id' | 'updatedAt' | 'deleted' | 'dirty'>): Promise<Pomodoro> {
-  const p: Pomodoro = { ...meta(), ...rec };
+/** `id` may be deterministic so two devices recording the same session produce one record. */
+export async function addPomodoro(rec: Omit<Pomodoro, 'id' | 'updatedAt' | 'deleted' | 'dirty'>, id?: string): Promise<Pomodoro> {
+  const existing = id ? useData.getState().pomodoros[id] : undefined;
+  if (existing && !existing.deleted) return existing;
+  const p: Pomodoro = { ...meta(), ...(id ? { id } : {}), ...rec };
   await put('pomodoros', p);
   return p;
 }

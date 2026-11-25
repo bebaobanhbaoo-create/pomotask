@@ -8,15 +8,20 @@ import { startAutoSync } from '@/data/sync';
 import { initTimer } from '@/timer/timerStore';
 import { loadForest } from '@/forest/forestStore';
 import { startReminders } from '@/app/effects';
-import { requestNotificationPermission } from '@/platform/bridge';
+import { isDesktop, requestNotificationPermission } from '@/platform/bridge';
+import { initPush } from '@/platform/webpush';
+import { checkForUpdate } from '@/app/updates';
 async function boot() {
   await loadAll();
   await loadAuth();
+  await initPush();
   await initTimer();
   void loadForest();
   void startReminders();
   void startAutoSync();
-  void requestNotificationPermission();
+  void checkForUpdate();
+  // Desktop/native ask right away; the web app asks from the Settings toggle (iOS needs a tap).
+  if (isDesktop()) void requestNotificationPermission();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !import.meta.env.DEV) {
     navigator.serviceWorker.register('./sw.js').catch(() => undefined);
   }
