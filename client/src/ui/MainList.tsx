@@ -89,7 +89,7 @@ export function MainList({ onMenu }: { onMenu?: () => void }) {
   } else groups.push({ key: 'all', title: '', tasks: open });
 
   return (
-    <div className="main-scroll">
+    <div className="main-scroll list-enter" key={list.kind === 'search' ? 'search' : JSON.stringify(list)}>
       <div className="main-title">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {onMenu && (

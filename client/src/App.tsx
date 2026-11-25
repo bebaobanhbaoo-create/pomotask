@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BarChart3, Bell, CheckSquare, Crown, Settings as SettingsIcon, Sprout, Timer as TimerIcon, Trophy, User, Users, CloudOff, RefreshCw } from 'lucide-react';
 import { useData, useSettings } from '@/data/store';
 import { useAuth } from '@/data/api';
@@ -42,8 +42,16 @@ function Header() {
       <button className="user" onClick={() => openModal(auth ? 'settings' : 'login', 'account')}>
         <span className="avatar">{auth?.avatar ? <img src={auth.avatar} alt="" /> : <User size={16} />}</span>
         <span>{auth ? auth.name : t('sign_in_up')}</span>
-        {auth && sync === 'syncing' && <RefreshCw size={13} className="muted" />}
-        {auth && (sync === 'offline' || sync === 'error') && <CloudOff size={13} className="muted" />}
+        {auth && sync === 'syncing' && (
+          <span className="sync-dot" title={t('syncing')}>
+            <RefreshCw size={13} className="spin" />
+          </span>
+        )}
+        {auth && (sync === 'offline' || sync === 'error') && (
+          <span className="sync-dot" title={sync === 'offline' ? t('sync_offline') : t('sync_error')}>
+            <CloudOff size={13} />
+          </span>
+        )}
       </button>
       <span className="spacer" />
       <button className="icon-btn" title={t('premium')} aria-label={t('premium')} onClick={() => openModal('settings', 'premium')}><Crown size={19} color="#f4b400" /></button>
@@ -70,6 +78,58 @@ function Header() {
         </Popover>
       )}
     </header>
+  );
+}
+
+const SIDEBAR_MIN = 220;
+const SIDEBAR_MAX = 420;
+
+/** Drag the sidebar edge to resize it (width remembered on this device). */
+function SidebarResizer() {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    try {
+      const w = Number(localStorage.getItem('sidebarW'));
+      if (w >= SIDEBAR_MIN && w <= SIDEBAR_MAX) document.documentElement.style.setProperty('--sidebar-w', `${w}px`);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  return (
+    <div
+      className={'sidebar-resizer' + (active ? ' active' : '')}
+      role="separator"
+      aria-orientation="vertical"
+      onDoubleClick={() => {
+        document.documentElement.style.removeProperty('--sidebar-w');
+        try {
+          localStorage.removeItem('sidebarW');
+        } catch {
+          /* ignore */
+        }
+      }}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        setActive(true);
+        let w = 0;
+        const move = (ev: PointerEvent) => {
+          w = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, ev.clientX));
+          document.documentElement.style.setProperty('--sidebar-w', `${w}px`);
+        };
+        const up = () => {
+          setActive(false);
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          try {
+            if (w) localStorage.setItem('sidebarW', String(w));
+          } catch {
+            /* ignore */
+          }
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      }}
+    />
   );
 }
 
@@ -188,6 +248,7 @@ export default function App() {
       <div className="body">
         <aside className={'sidebar' + (drawer ? ' open' : '')}>
           <Sidebar />
+          {!mobile && <SidebarResizer />}
         </aside>
         {mobile && drawer && <div className="drawer-scrim" onClick={() => useUI.setState({ drawerOpen: false })} />}
         {main}

@@ -15,7 +15,7 @@ import { t, type Key } from '@/i18n';
 import { Modal, Segmented, Switch } from './common';
 import { AccountPanel } from './Account';
 import { SMART_META } from './Sidebar';
-import { BACKGROUNDS, noiseName } from './TimerScreen';
+import { BACKGROUNDS, NoiseIcon, noiseName } from './TimerScreen';
 import { projectName } from './dialogs';
 import { isDesktop } from '@/platform/bridge';
 
@@ -213,7 +213,7 @@ function TimerSettings() {
       <div className="noise-grid">
         {NOISES.map((n) => (
           <button key={n} className={st.whiteNoise === n ? 'on' : ''} onClick={() => { void updateSettings({ whiteNoise: n }); previewNoise(n, st.whiteNoiseVolume, () => void refreshIdle()); }}>
-            {noiseName(n)}
+            <NoiseIcon id={n} /> {noiseName(n)}
           </button>
         ))}
       </div>

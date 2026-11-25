@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Expand, Hourglass, Music, Pause, Play, Square, X, LayoutGrid, Image as ImageIcon, Plus, Eye, EyeOff } from 'lucide-react';
+import {
+  Check, ChevronDown, Expand, Hourglass, Music, Pause, Play, Square, X, LayoutGrid, Image as ImageIcon, Plus, Eye, EyeOff,
+  VolumeX, Clock, Timer, Music2, CloudRain, Droplets, Waves, Wind, Moon, Flame, Coffee, AudioLines, AudioWaveform, Activity, type LucideIcon,
+} from 'lucide-react';
 import * as M from '@/core/timer';
 import { dayKey, formatClock, formatDuration, today as todayKey } from '@/core/dates';
 import { tasksForList } from '@/core/lists';
@@ -26,9 +29,13 @@ export const BACKGROUNDS: Record<string, string> = {
   trees: 'linear-gradient(160deg, #4b5d3a 0%, #2c3a24 55%, #121a0f 100%)',
 };
 
-const NOISE_LABEL: Record<string, string> = {
-  none: '🔇', ticking: '⏱', fastTicking: '⏲', metronome: '🎼', rain: '🌧', stream: '🏞', ocean: '🌊', wind: '🍃', crickets: '🦗', fire: '🔥', cafe: '☕', white: '◻️', pink: '🌸', brown: '🟤',
+const NOISE_ICON: Record<string, LucideIcon> = {
+  none: VolumeX, ticking: Clock, fastTicking: Timer, metronome: Music2, rain: CloudRain, stream: Droplets, ocean: Waves, wind: Wind, crickets: Moon, fire: Flame, cafe: Coffee, white: AudioLines, pink: AudioWaveform, brown: Activity,
 };
+export function NoiseIcon({ id, size = 15 }: { id: string; size?: number }) {
+  const I = NOISE_ICON[id] ?? Music;
+  return <I size={size} />;
+}
 const NOISE_NAMES: Record<'vi' | 'en', Record<string, string>> = {
   vi: { none: 'Tắt', ticking: 'Tích tắc', fastTicking: 'Đếm ngược', metronome: 'Máy đếm nhịp', rain: 'Mưa', stream: 'Suối', ocean: 'Biển', wind: 'Gió', crickets: 'Dế đêm', fire: 'Lửa trại', cafe: 'Quán cà phê', white: 'Nhiễu trắng', pink: 'Nhiễu hồng', brown: 'Nhiễu nâu' },
   en: { none: 'None', ticking: 'Tic-tac', fastTicking: 'Countdown', metronome: 'Metronome', rain: 'Rain', stream: 'Stream', ocean: 'Ocean Shore', wind: 'Wind', crickets: 'Crickets', fire: 'Bonfire', cafe: 'Cafe', white: 'White Noise', pink: 'Pink Noise', brown: 'Brown Noise' },
@@ -50,7 +57,7 @@ function Dial({ s, now }: { s: M.TimerState; now: number }) {
   const isBreak = s.phase === 'shortBreak' || s.phase === 'longBreak';
   const color = isBreak ? '#4cc38a' : 'var(--accent)';
   return (
-    <div className="dial">
+    <div className={'dial' + (s.phase !== 'idle' && s.phase !== 'workDone' && !s.running ? ' paused' : '')}>
       <svg viewBox="0 0 200 200" aria-hidden>
         {Array.from({ length: ticks }, (_, i) => {
           const a = (i / ticks) * Math.PI * 2 - Math.PI / 2;
@@ -222,7 +229,7 @@ export function TimerScreen() {
                     });
                   }}
                 >
-                  {NOISE_LABEL[n]} {noiseName(n)}
+                  <NoiseIcon id={n} /> {noiseName(n)}
                 </button>
               ))}
             </div>
@@ -382,6 +389,7 @@ export function MiniTimer() {
   return (
     <div className="mini-timer" onClick={() => useUI.setState({ timerOpen: true })} role="button" aria-label={t('timer_tab')}>
       <div className="bg" style={{ background: BACKGROUNDS[st.timerBackground] }} />
+      {active && <div className={'progress' + (s.phase === 'shortBreak' || s.phase === 'longBreak' ? ' break' : '')} style={{ width: `${M.progress(s, now) * 100}%` }} />}
       <div className={'ring' + (active ? ' wide' : '')}>{label}</div>
       {(task || active) && <span className="tname">{task?.name ?? phaseLabel(s)}</span>}
       {s.phase === 'idle' || s.phase === 'workDone' ? (

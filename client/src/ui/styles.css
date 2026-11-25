@@ -10,12 +10,17 @@
   --text: #2b2b30;
   --text-2: #6b6b75;
   --text-3: #a3a3ad;
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.18);
+  /* Two-layer shadows: a crisp contact edge + a soft ambient blur. */
+  --shadow: 0 1px 2px rgba(20, 20, 30, 0.04), 0 1px 3px rgba(20, 20, 30, 0.05);
+  --shadow-hover: 0 2px 4px rgba(20, 20, 30, 0.05), 0 6px 16px rgba(20, 20, 30, 0.07);
+  --shadow-lg: 0 4px 12px rgba(20, 20, 30, 0.08), 0 18px 48px rgba(20, 20, 30, 0.16);
   --pri-high: #f05b4b;
   --pri-medium: #f6a23a;
   --pri-low: #3d9df3;
-  --radius: 8px;
+  --success: #34b36a;
+  --radius: 10px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --header-h: 52px;
   --sidebar-w: 280px;
   --detail-w: 330px;
@@ -34,8 +39,9 @@
   --text: #ececf0;
   --text-2: #a9a9b3;
   --text-3: #6e6e78;
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --shadow-hover: 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5), 0 24px 64px rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
 
@@ -2247,5 +2253,326 @@ input[type='range'] {
   }
   .screen {
     bottom: calc(55px + var(--safe-bottom));
+  }
+}
+
+/* =====================================================================
+   Polish layer: motion, interaction states and micro-details.
+   Same colors and layout as above; this only refines how things feel.
+   ===================================================================== */
+
+.nav-item,
+.task-row,
+.icon-btn,
+.btn,
+.chip-btn,
+.menu-item,
+.detail-row,
+.segmented button,
+.tag-pill,
+.toggle-completed button,
+.noise-grid button {
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease), box-shadow 0.2s var(--ease), border-color 0.15s var(--ease), transform 0.15s var(--ease);
+}
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.btn:active:not(:disabled),
+.icon-btn:active,
+.pill:active,
+.chip-btn:active {
+  transform: scale(0.96);
+}
+.btn.primary {
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.btn.primary:hover:not(:disabled) {
+  filter: none;
+  background: color-mix(in srgb, var(--accent) 88%, #000);
+}
+
+/* Sidebar */
+.nav-item.active {
+  font-weight: 500;
+}
+.nav-item.active .label {
+  color: var(--text);
+}
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 3;
+}
+.sidebar-resizer:hover,
+.sidebar-resizer.active {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+@media (min-width: 761px) {
+  /* Anchor for the resize handle (phones keep the fixed drawer). */
+  .sidebar {
+    position: relative;
+  }
+}
+
+/* Header stats: hairline separators, calmer labels */
+.stat + .stat {
+  border-left: 1px solid var(--border);
+}
+.stat .k {
+  letter-spacing: 0.1px;
+}
+
+/* Add task: soft focus ring instead of a hard border */
+.add-task {
+  transition: box-shadow 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.add-task.focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow);
+}
+.pomo-picker button {
+  transition: background-color 0.15s, transform 0.15s var(--ease-spring);
+}
+.pomo-picker button:hover {
+  transform: scale(1.2);
+}
+
+/* Task rows */
+@media (hover: hover) {
+  .task-row:hover {
+    background: var(--panel);
+    box-shadow: var(--shadow-hover);
+  }
+  .task-row .play {
+    opacity: 0.75;
+  }
+  .task-row:hover .play {
+    opacity: 1;
+  }
+}
+.task-row.selected {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 4%, var(--panel));
+}
+.task-row.done {
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  box-shadow: none;
+}
+.task-row .name {
+  transition: color 0.25s var(--ease);
+}
+
+/* Checkbox: pop + drawn check when completing */
+.check {
+  transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease), transform 0.18s var(--ease-spring);
+}
+@media (hover: hover) {
+  .check:not(.on):hover {
+    background: color-mix(in srgb, currentColor 0%, transparent);
+    border-color: var(--success);
+    box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--success) 14%, transparent);
+  }
+}
+.check.on {
+  background: var(--success);
+  border-color: var(--success);
+  animation: checkPop 0.32s var(--ease-spring);
+}
+.check.on svg path,
+.check.on svg polyline {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: drawCheck 0.28s 0.06s var(--ease) forwards;
+}
+.task-row.done .check.on,
+.subtask.done .check.on {
+  background: var(--text-3);
+  border-color: var(--text-3);
+}
+@keyframes checkPop {
+  0% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes drawCheck {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* List switch: content eases in */
+.list-enter {
+  animation: listIn 0.22s var(--ease);
+}
+@keyframes listIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.group-head {
+  text-transform: none;
+  letter-spacing: 0.1px;
+}
+
+/* Detail panel */
+.detail {
+  animation: detailIn 0.22s var(--ease);
+}
+@keyframes detailIn {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@media (hover: hover) {
+  .detail-row:hover {
+    color: var(--text);
+  }
+}
+
+/* Dialogs */
+.overlay.dim {
+  animation: fadeIn 0.16s var(--ease);
+}
+.overlay.dim > .modal {
+  animation: modalIn 0.22s var(--ease);
+}
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+.modal-head {
+  font-weight: 600;
+}
+.toast {
+  animation: toastIn 0.25s var(--ease);
+  box-shadow: var(--shadow-lg);
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+/* Mini timer: progress line + hover lift */
+.mini-timer {
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.mini-timer:hover {
+  transform: translateX(-50%) translateY(-2px);
+}
+.mini-timer .progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+  border-radius: 0 2px 2px 0;
+  transition: width 0.5s linear;
+}
+.mini-timer .progress.break {
+  background: var(--success);
+}
+.mini-timer .ctl {
+  transition: background-color 0.15s;
+}
+.mini-timer .ctl:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+/* Timer dial: paused state is visibly calmer */
+.dial.paused .time {
+  opacity: 0.55;
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.85;
+  }
+}
+.dial .time {
+  transition: opacity 0.3s;
+}
+.timer-task {
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+.noise-grid button svg {
+  flex: none;
+}
+
+/* Header sync indicator */
+.sync-dot {
+  display: inline-flex;
+  color: var(--text-3);
+}
+
+/* Phone tab bar: translucent with an active indicator */
+@media (max-width: 760px) {
+  .tabbar {
+    background: color-mix(in srgb, var(--panel) 86%, transparent);
+    backdrop-filter: saturate(1.8) blur(16px);
+    -webkit-backdrop-filter: saturate(1.8) blur(16px);
+    position: relative;
+    z-index: 46;
+  }
+  .tabbar button {
+    position: relative;
+    transition: color 0.15s;
+  }
+  .tabbar button.on::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 30%;
+    right: 30%;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: var(--accent);
+  }
+  .tabbar button:active svg {
+    transform: scale(0.9);
+  }
+  .tabbar svg {
+    transition: transform 0.12s;
+  }
+  .task-row:active:not(.swiping) {
+    background: var(--hover);
+  }
+}
+
+/* Respect "reduce motion" */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
