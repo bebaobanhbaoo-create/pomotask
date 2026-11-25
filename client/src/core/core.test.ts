@@ -100,6 +100,25 @@ describe('smart lists', () => {
   });
 });
 
+describe('field-level merge', () => {
+  it('keeps concurrent edits to different fields', async () => {
+    const { mergeRecords, stampFields, isNewer } = await import('./merge');
+    const base = { id: 't', updatedAt: 100, name: 'A', note: '' };
+    const a = { ...base, name: 'Renamed', updatedAt: 200 };
+    const aT = { ...a, _ft: stampFields(base, a, 200) };
+    const b = { ...base, note: 'hello', updatedAt: 150 };
+    const bT = { ...b, _ft: stampFields(base, b, 150) };
+    const m = mergeRecords(aT, bT);
+    expect(m).toMatchObject({ name: 'Renamed', note: 'hello', updatedAt: 200 });
+    expect(mergeRecords(bT, aT)).toMatchObject({ name: 'Renamed', note: 'hello' });
+    expect(isNewer(m, aT)).toBe(true);
+    expect(isNewer(mergeRecords(m, aT), m)).toBe(false);
+    // Same field: the later write wins.
+    const c = { ...base, name: 'Later', updatedAt: 300, _ft: { name: 300, note: 100 } };
+    expect(mergeRecords(m, c).name).toBe('Later');
+  });
+});
+
 describe('reorder', () => {
   it('moves down after target, up before target', async () => {
     const { moveId } = await import('@/ui/touch');

@@ -4,6 +4,7 @@ import type { DB } from './db.ts';
 import { hashPassword, signToken, verifyPassword, verifyToken } from './auth.ts';
 import { createHash } from 'node:crypto';
 import { resetEmail, resetPage, type SendMail } from './mail.ts';
+import { isNewer, mergeRecords, type Versioned } from './merge.ts';
 
 export interface AppOptions {
   db: DB;
@@ -172,23 +173,33 @@ export function createApp({ db, secret, sendMail, publicUrl }: AppOptions) {
     const id = uid();
     const since = Number(body.since ?? 0);
     const changes = (body.changes ?? {}) as Record<string, unknown>;
-    const getRec = db.prepare('SELECT updated_at FROM records WHERE user_id = ? AND entity = ? AND id = ?');
+    const getRec = db.prepare('SELECT updated_at, data FROM records WHERE user_id = ? AND entity = ? AND id = ?');
     const upsert = db.prepare(
       `INSERT INTO records (user_id, entity, id, updated_at, seq, data) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, entity, id) DO UPDATE SET updated_at = excluded.updated_at, seq = excluded.seq, data = excluded.data`,
     );
     db.exec('BEGIN IMMEDIATE');
     try {
-      let seq = (db.prepare('SELECT seq FROM users WHERE id = ?').get(id) as { seq: number }).seq;
+      const urow = db.prepare('SELECT seq, purged_before FROM users WHERE id = ?').get(id) as { seq: number; purged_before: number };
+      let seq = urow.seq;
+      const purgedBefore = urow.purged_before;
       for (const [entity, rows] of Object.entries(changes)) {
         if (!ENTITIES.has(entity) || !Array.isArray(rows)) throw new HttpError(400, 'bad_entity');
         for (const r of rows as Json[]) {
           if (typeof r?.id !== 'string' || typeof r.updatedAt !== 'number' || r.id.length > 64) throw new HttpError(400, 'bad_record');
-          const cur = getRec.get(id, entity, r.id) as { updated_at: number } | undefined;
-          // Last writer wins; ties keep the stored copy.
-          if (cur && cur.updated_at >= r.updatedAt) continue;
+          const cur = getRec.get(id, entity, r.id) as { updated_at: number; data: string } | undefined;
+          let next = r as Versioned;
+          if (cur) {
+            // Field-level last-writer-wins; ties keep the stored value.
+            const stored = JSON.parse(cur.data) as Versioned;
+            next = mergeRecords(stored, next);
+            if (!isNewer(next, stored)) continue;
+          } else if (r.updatedAt < purgedBefore) {
+            // A record older than purged tombstones may be one we deleted: ignore it.
+            continue;
+          }
           seq++;
-          upsert.run(id, entity, r.id, r.updatedAt, seq, JSON.stringify(r));
+          upsert.run(id, entity, r.id, next.updatedAt, seq, JSON.stringify(next));
         }
       }
       db.prepare('UPDATE users SET seq = ? WHERE id = ?').run(seq, id);

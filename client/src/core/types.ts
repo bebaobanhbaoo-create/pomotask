@@ -12,6 +12,8 @@ export interface SyncMeta {
   deleted: boolean;
   /** 1 = changed locally, not yet pushed. Numeric so it can be indexed. */
   dirty: 0 | 1;
+  /** Per-field change times for field-level merging (see core/merge.ts). */
+  _ft?: Record<string, number>;
 }
 
 export type Priority = 0 | 1 | 2 | 3; // none, low, medium, high

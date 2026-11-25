@@ -8,6 +8,7 @@ import { db } from './db';
 import { defaultSettings, PROJECT_COLORS } from './defaults';
 import { ENTITY_NAMES, SETTINGS_ID, type EntityMap, type EntityName, type Settings, type SyncMeta } from '@/core/types';
 export const DEFAULT_PROJECT_ID = 'default-project';
+import { isNewer, mergeRecords, stampFields, type Versioned } from '@/core/merge';
 
 export type Tables = { [K in EntityName]: Record<string, EntityMap[K]> };
 
@@ -80,7 +81,13 @@ async function ensureDefaults() {
 /** Create or update records made by the user. */
 export async function put<K extends EntityName>(entity: K, ...records: EntityMap[K][]) {
   if (!records.length) return;
-  const stamped = records.map((r) => ({ ...r, updatedAt: stamp(), dirty: 1 as const }));
+  const current = useData.getState()[entity] as Record<string, EntityMap[K]>;
+  const stamped = records.map((r) => {
+    const now = stamp();
+    // Per-field change times enable field-level merging during sync.
+    const _ft = stampFields(current[r.id] as unknown as Versioned | undefined, r as unknown as Versioned, now);
+    return { ...r, _ft, updatedAt: now, dirty: 1 as const };
+  });
   await db.table(entity).bulkPut(stamped);
   useData.setState((s) => {
     const map = { ...s[entity] } as Record<string, EntityMap[K]>;
@@ -104,18 +111,25 @@ export async function remove<K extends EntityName>(entity: K, ...ids: string[]) 
 }
 
 /**
- * Apply records received from the server. Last-writer-wins per record: a remote
- * record replaces the local one only if it is at least as new. Returns the number applied.
+ * Apply records received from the server, merged field by field with the local
+ * copy (newest value per field wins). A record stays dirty if the local copy
+ * still holds changes the server has not seen. Returns the number applied.
  */
 export async function applyRemote<K extends EntityName>(entity: K, records: EntityMap[K][]): Promise<number> {
   const map = useData.getState()[entity] as Record<string, EntityMap[K]>;
   const accepted: EntityMap[K][] = [];
   for (const r of records) {
-    const cur = map[r.id];
-    if (cur && cur.updatedAt > r.updatedAt) continue;
-    if (cur && cur.updatedAt === r.updatedAt && cur.dirty === 0) continue;
-    accepted.push({ ...r, dirty: 0 });
     if (r.updatedAt > lastStamp) lastStamp = r.updatedAt;
+    const cur = map[r.id];
+    const remote = r as unknown as Versioned;
+    if (!cur) {
+      accepted.push({ ...r, dirty: 0 });
+      continue;
+    }
+    const local = cur as unknown as Versioned;
+    const merged = mergeRecords(local, remote);
+    if (!isNewer(merged, local)) continue;
+    accepted.push({ ...(merged as unknown as EntityMap[K]), dirty: isNewer(merged, remote) ? 1 : 0 });
   }
   if (!accepted.length) return 0;
   await db.table(entity).bulkPut(accepted);

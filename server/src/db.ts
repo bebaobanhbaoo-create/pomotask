@@ -71,6 +71,14 @@ export function openDb(file: string): DB {
       used INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS timers (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      updated_at INTEGER NOT NULL,
+      data TEXT NOT NULL
+    );
   `);
+  // Additive migrations for databases created by earlier versions.
+  const cols = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes('purged_before')) db.exec('ALTER TABLE users ADD COLUMN purged_before INTEGER NOT NULL DEFAULT 0');
   return db;
 }

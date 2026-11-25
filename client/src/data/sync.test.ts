@@ -72,6 +72,21 @@ describe('offline-first sync between two devices', () => {
     await device('B');
     await signIn('two@devices.io', 'secret1');
     expect(liveTasks().some((t) => t.id === victim.id)).toBe(false);
+    // Concurrent offline edits to different fields of one task are both kept.
+    const target = liveTasks().find((t) => t.name === 'Edited on B' && !t.completed)!;
+    await signOut();
+    await updateTask(target.id, { note: 'note from B' });
+    await device('A');
+    await signIn('two@devices.io', 'secret1');
+    await signOut();
+    await updateTask(target.id, { priority: 3 });
+    await signIn('two@devices.io', 'secret1'); // A pushes priority
+    await device('B');
+    await signIn('two@devices.io', 'secret1'); // B pushes note, pulls priority
+    expect(useData.getState().tasks[target.id]).toMatchObject({ note: 'note from B', priority: 3 });
+    await device('A');
+    await signIn('two@devices.io', 'secret1');
+    expect(useData.getState().tasks[target.id]).toMatchObject({ note: 'note from B', priority: 3 });
     await signOut();
     expect(useAuth.getState().auth).toBeNull();
   });
