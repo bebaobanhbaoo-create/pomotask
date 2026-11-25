@@ -1,0 +1,98 @@
+/**
+ * Platform abstraction: Electron (Windows), Capacitor (iOS) or plain browser/PWA.
+ * UI and timer code only talk to this module.
+ */
+import { Capacitor } from '@capacitor/core';
+import { logNotification } from '@/app/notifications';
+
+interface NativeDesktop {
+  notify(title: string, body: string): void;
+  setProgress(p: number): void;
+  openURL(url: string): void;
+}
+
+declare global {
+  interface Window {
+    pomotaskDesktop?: NativeDesktop;
+  }
+}
+
+export const isDesktop = () => typeof window !== 'undefined' && !!window.pomotaskDesktop;
+export const isIOS = () => Capacitor.getPlatform() === 'ios';
+export const isNative = () => Capacitor.isNativePlatform();
+
+async function localNotifications() {
+  const m = await import('@capacitor/local-notifications');
+  return m.LocalNotifications;
+}
+
+export async function requestNotificationPermission() {
+  try {
+    if (isNative()) {
+      const ln = await localNotifications();
+      await ln.requestPermissions();
+    } else if (!isDesktop() && 'Notification' in window && Notification.permission === 'default') {
+      await Notification.requestPermission();
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+export function notify(title: string, body: string) {
+  logNotification(title, body);
+  if (isDesktop()) return window.pomotaskDesktop!.notify(title, body);
+  if (isNative()) {
+    void localNotifications().then((ln) => ln.schedule({ notifications: [{ id: Math.floor(Math.random() * 1e9), title, body }] }));
+    return;
+  }
+  try {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const n = new Notification(title, { body, icon: './icon.svg', silent: true });
+      n.onclick = () => window.focus();
+    }
+  } catch {
+    /* some browsers (iOS Safari tab) throw */
+  }
+}
+
+/**
+ * Schedule an OS notification for a future time. On iOS this is what makes the
+ * end of a pomodoro / a task reminder visible while the app is suspended.
+ * On desktop/web the app stays alive, so in-app timers fire `notify` instead.
+ */
+export async function scheduleNotification(id: number, at: number, title: string, body: string) {
+  if (!isNative()) return;
+  const ln = await localNotifications();
+  await ln.cancel({ notifications: [{ id }] }).catch(() => undefined);
+  if (at <= Date.now()) return;
+  await ln.schedule({ notifications: [{ id, title, body, schedule: { at: new Date(at), allowWhileIdle: true } }] });
+}
+
+export async function cancelNotification(id: number) {
+  if (!isNative()) return;
+  const ln = await localNotifications();
+  await ln.cancel({ notifications: [{ id }] }).catch(() => undefined);
+}
+
+export function setTaskbarProgress(p: number) {
+  window.pomotaskDesktop?.setProgress(p);
+}
+
+export function openURL(url: string) {
+  if (isDesktop()) window.pomotaskDesktop!.openURL(url);
+  else window.open(url, '_blank', 'noopener');
+}
+
+export async function haptic() {
+  if (!isNative()) return;
+  const { Haptics, ImpactStyle } = await import('@capacitor/haptics');
+  await Haptics.impact({ style: ImpactStyle.Light }).catch(() => undefined);
+}
+
+/** Stable 31-bit int id for a string (notification ids must be ints). */
+export function intId(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  return Math.abs(h) || 1;
+}

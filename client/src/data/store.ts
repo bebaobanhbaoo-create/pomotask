@@ -1,0 +1,174 @@
+/**
+ * In-memory mirror of the local database. Every write goes to IndexedDB first,
+ * then updates this store, so the UI is always consistent with what survives a
+ * restart. The dataset of a personal to-do app is small enough to keep in RAM.
+ */
+import { create } from 'zustand';
+import { db } from './db';
+import { defaultSettings, PROJECT_COLORS } from './defaults';
+import { ENTITY_NAMES, SETTINGS_ID, type EntityMap, type EntityName, type Settings, type SyncMeta } from '@/core/types';
+export const DEFAULT_PROJECT_ID = 'default-project';
+
+export type Tables = { [K in EntityName]: Record<string, EntityMap[K]> };
+
+interface DataState extends Tables {
+  ready: boolean;
+}
+
+const emptyTables = (): Tables => ({ folders: {}, projects: {}, tags: {}, tasks: {}, subtasks: {}, pomodoros: {}, settings: {} });
+
+export const useData = create<DataState>(() => ({ ...emptyTables(), ready: false }));
+
+/** Monotonic clock for last-writer-wins. */
+let lastStamp = 0;
+export function stamp(): number {
+  const n = Date.now();
+  lastStamp = n > lastStamp ? n : lastStamp + 1;
+  return lastStamp;
+}
+
+type Listener = () => void;
+const changeListeners = new Set<Listener>();
+/** Subscribe to local (user-made) changes – used to schedule a sync. */
+export function onLocalChange(fn: Listener) {
+  changeListeners.add(fn);
+  return () => changeListeners.delete(fn);
+}
+
+export async function loadAll() {
+  const next = emptyTables();
+  for (const name of ENTITY_NAMES) {
+    const rows = (await db.table(name).toArray()) as SyncMeta[];
+    const map: Record<string, SyncMeta> = {};
+    for (const r of rows) map[r.id] = r;
+    (next as Record<EntityName, Record<string, SyncMeta>>)[name] = map;
+  }
+  useData.setState({ ...next, ready: true });
+  await ensureDefaults();
+}
+
+async function ensureDefaults() {
+  const s = useData.getState();
+  if (!s.settings[SETTINGS_ID]) {
+    // Not dirty: a fresh install must not overwrite settings already on the server.
+    const st = defaultSettings();
+    await db.settings.put(st);
+    useData.setState({ settings: { [SETTINGS_ID]: st } });
+  }
+  const live = Object.values(useData.getState().projects).filter((p) => !p.deleted);
+  if (live.length === 0) {
+    // Fixed id + oldest possible timestamp: default projects created offline on
+    // several devices merge into one on sync, and never override a server copy.
+    const existing = s.projects[DEFAULT_PROJECT_ID];
+    const p = {
+      id: DEFAULT_PROJECT_ID,
+      name: '',
+      color: PROJECT_COLORS[5],
+      order: 0,
+      folderId: null,
+      hidden: false,
+      isDefault: true,
+      updatedAt: existing ? stamp() : 1,
+      deleted: false,
+      dirty: 1 as const,
+    };
+    await db.projects.put(p);
+    useData.setState((st) => ({ projects: { ...st.projects, [p.id]: p } }));
+  }
+}
+
+/** Create or update records made by the user. */
+export async function put<K extends EntityName>(entity: K, ...records: EntityMap[K][]) {
+  if (!records.length) return;
+  const stamped = records.map((r) => ({ ...r, updatedAt: stamp(), dirty: 1 as const }));
+  await db.table(entity).bulkPut(stamped);
+  useData.setState((s) => {
+    const map = { ...s[entity] } as Record<string, EntityMap[K]>;
+    for (const r of stamped) map[r.id] = r;
+    return { [entity]: map } as Partial<DataState>;
+  });
+  changeListeners.forEach((fn) => fn());
+}
+
+export async function patch<K extends EntityName>(entity: K, id: string, changes: Partial<EntityMap[K]>) {
+  const cur = useData.getState()[entity][id] as EntityMap[K] | undefined;
+  if (!cur) return;
+  await put(entity, { ...cur, ...changes });
+}
+
+/** Soft delete (tombstone) so the deletion propagates through sync. */
+export async function remove<K extends EntityName>(entity: K, ...ids: string[]) {
+  const map = useData.getState()[entity] as Record<string, EntityMap[K]>;
+  const recs = ids.map((id) => map[id]).filter(Boolean).map((r) => ({ ...r, deleted: true }));
+  await put(entity, ...recs);
+}
+
+/**
+ * Apply records received from the server. Last-writer-wins per record: a remote
+ * record replaces the local one only if it is at least as new. Returns the number applied.
+ */
+export async function applyRemote<K extends EntityName>(entity: K, records: EntityMap[K][]): Promise<number> {
+  const map = useData.getState()[entity] as Record<string, EntityMap[K]>;
+  const accepted: EntityMap[K][] = [];
+  for (const r of records) {
+    const cur = map[r.id];
+    if (cur && cur.updatedAt > r.updatedAt) continue;
+    if (cur && cur.updatedAt === r.updatedAt && cur.dirty === 0) continue;
+    accepted.push({ ...r, dirty: 0 });
+    if (r.updatedAt > lastStamp) lastStamp = r.updatedAt;
+  }
+  if (!accepted.length) return 0;
+  await db.table(entity).bulkPut(accepted);
+  useData.setState((s) => {
+    const m = { ...s[entity] } as Record<string, EntityMap[K]>;
+    for (const r of accepted) m[r.id] = r;
+    return { [entity]: m } as Partial<DataState>;
+  });
+  return accepted.length;
+}
+
+/** Mark records as synced, unless they were modified again during the request. */
+export async function markClean<K extends EntityName>(entity: K, sent: EntityMap[K][]) {
+  const map = useData.getState()[entity] as Record<string, EntityMap[K]>;
+  const clean = sent.filter((r) => map[r.id] && map[r.id].updatedAt === r.updatedAt).map((r) => ({ ...map[r.id], dirty: 0 as const }));
+  if (!clean.length) return;
+  await db.table(entity).bulkPut(clean);
+  useData.setState((s) => {
+    const m = { ...s[entity] } as Record<string, EntityMap[K]>;
+    for (const r of clean) m[r.id] = r;
+    return { [entity]: m } as Partial<DataState>;
+  });
+}
+
+export function dirtyRecords(): { [K in EntityName]?: EntityMap[K][] } {
+  const s = useData.getState();
+  const out: Record<string, SyncMeta[]> = {};
+  for (const name of ENTITY_NAMES) {
+    const rows = Object.values(s[name] as Record<string, SyncMeta>).filter((r) => r.dirty === 1);
+    if (rows.length) out[name] = rows;
+  }
+  return out as { [K in EntityName]?: EntityMap[K][] };
+}
+
+export function hasDirty(): boolean {
+  return Object.keys(dirtyRecords()).length > 0;
+}
+
+/** Wipe everything local (sign out / delete data). */
+export async function clearLocal() {
+  await Promise.all(ENTITY_NAMES.map((n) => db.table(n).clear()));
+  useData.setState({ ...emptyTables() });
+  await ensureDefaults();
+}
+
+export function settings(): Settings {
+  return useData.getState().settings[SETTINGS_ID] ?? defaultSettings();
+}
+
+export function useSettings(): Settings {
+  return useData((s) => s.settings[SETTINGS_ID]) ?? defaultSettings();
+}
+
+export async function updateSettings(changes: Partial<Settings>) {
+  await put('settings', { ...settings(), ...changes });
+}

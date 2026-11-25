@@ -1,0 +1,19 @@
+{
+  "name": "pomotask",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pomotask – to-do list + Pomodoro timer, offline-first, Windows & iPhone",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w client",
+    "dev:server": "npm run dev -w server",
+    "build": "npm run build -w client",
+    "test": "npm run test -w client && npm run test -w server",
+    "typecheck": "npm run typecheck -w client && npm run typecheck -w server",
+    "desktop": "npm run desktop -w client",
+    "dist:win": "npm run dist:win -w client"
+  }
+}

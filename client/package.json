@@ -1,0 +1,65 @@
+{
+  "name": "@pomotask/client",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pomotask",
+  "author": "Pomotask",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -p . --noEmit",
+    "desktop": "vite build && electron .",
+    "dist:win": "vite build && electron-builder --win nsis",
+    "ios:sync": "vite build && cap sync ios"
+  },
+  "build": {
+    "appId": "app.pomotask.desktop",
+    "electronVersion": "33.4.11",
+    "productName": "Pomotask",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "electron/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.6.10",
+    "@capacitor/haptics": "^7.0.5",
+    "@capacitor/local-notifications": "^7.0.7",
+    "date-fns": "^4.4.0",
+    "dexie": "^4.4.7",
+    "lucide-react": "^1.80.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.10",
+    "@capacitor/ios": "^7.6.10",
+    "@types/node": "^26.6.10",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^33.4.11",
+    "electron-builder": "^26.18.0",
+    "fake-indexeddb": "^6.2.8",
+    "typescript": "^7.0.2",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  }
+}

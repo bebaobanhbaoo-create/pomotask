@@ -1,0 +1,14 @@
+{
+  "appId": "app.pomotask.ios",
+  "appName": "Pomotask",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f4f4f6"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#f05b4b"
+    }
+  }
+}

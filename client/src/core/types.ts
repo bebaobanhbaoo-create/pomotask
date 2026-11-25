@@ -1,0 +1,148 @@
+/** Domain model. Every synced record carries id/updatedAt/deleted. */
+
+export type ID = string;
+/** Local calendar day, 'YYYY-MM-DD'. */
+export type DayKey = string;
+
+export interface SyncMeta {
+  id: ID;
+  /** ms epoch of last local modification (LWW clock). */
+  updatedAt: number;
+  /** Tombstone; record is hidden but kept to propagate deletion. */
+  deleted: boolean;
+  /** 1 = changed locally, not yet pushed. Numeric so it can be indexed. */
+  dirty: 0 | 1;
+}
+
+export type Priority = 0 | 1 | 2 | 3; // none, low, medium, high
+
+export interface Folder extends SyncMeta {
+  name: string;
+  order: number;
+  collapsed: boolean;
+}
+
+export interface Project extends SyncMeta {
+  name: string;
+  color: string;
+  order: number;
+  folderId: ID | null;
+  /** "Completed" project: hidden from the sidebar, restorable in Settings. */
+  hidden: boolean;
+  isDefault: boolean;
+}
+
+export interface Tag extends SyncMeta {
+  name: string;
+  color: string;
+  order: number;
+}
+
+export type RepeatUnit = 'day' | 'week' | 'month' | 'year';
+export interface RepeatRule {
+  unit: RepeatUnit;
+  every: number;
+  /** 0=Sun..6=Sat; only for unit 'week'. */
+  weekdays: number[];
+}
+
+export interface Task extends SyncMeta {
+  projectId: ID;
+  name: string;
+  note: string;
+  priority: Priority;
+  estimatedPomodoros: number;
+  /** Per-task pomodoro length in minutes; null = use settings. */
+  pomodoroLength: number | null;
+  dueDate: DayKey | null;
+  /** Explicitly added to "Today's Tasks". */
+  isToday: boolean;
+  reminderAt: number | null;
+  repeat: RepeatRule | null;
+  tagIds: ID[];
+  order: number;
+  completed: boolean;
+  completedAt: number | null;
+  createdAt: number;
+}
+
+export interface Subtask extends SyncMeta {
+  taskId: ID;
+  name: string;
+  completed: boolean;
+  order: number;
+}
+
+export interface Pomodoro extends SyncMeta {
+  taskId: ID | null;
+  subtaskId: ID | null;
+  start: number;
+  end: number;
+  /** Focus seconds actually spent (excludes pauses). */
+  duration: number;
+  manual: boolean;
+  kind: 'countdown' | 'stopwatch';
+}
+
+export type DarkMode = 'light' | 'dark' | 'auto';
+export type TimerMode = 'countdown' | 'stopwatch';
+export type SortMode = 'project' | 'priority' | 'deadline' | 'custom';
+
+export type SmartListId =
+  | 'today'
+  | 'tomorrow'
+  | 'week'
+  | 'next7'
+  | 'overdue'
+  | 'planned'
+  | 'someday'
+  | 'high'
+  | 'medium'
+  | 'low'
+  | 'all'
+  | 'completed';
+
+export interface Settings extends SyncMeta {
+  pomodoroLength: number;
+  shortBreakLength: number;
+  longBreakLength: number;
+  longBreakAfter: number;
+  autoStartPomodoro: boolean;
+  autoStartBreak: boolean;
+  disableBreak: boolean;
+  workAlarm: string;
+  breakAlarm: string;
+  alarmVolume: number;
+  whiteNoise: string;
+  whiteNoiseVolume: number;
+  timerMode: TimerMode;
+  darkMode: DarkMode;
+  theme: string;
+  timerBackground: string;
+  playCompleteSound: boolean;
+  newTaskOnTop: boolean;
+  featureRanking: boolean;
+  featureForest: boolean;
+  featureGroup: boolean;
+  visibleSmartLists: SmartListId[];
+  sortMode: SortMode;
+  showCompleted: boolean;
+  dailyGoalHours: number;
+  widgets: string[];
+  language: 'vi' | 'en';
+}
+
+export const SETTINGS_ID = 'settings';
+
+export type EntityName = 'folders' | 'projects' | 'tags' | 'tasks' | 'subtasks' | 'pomodoros' | 'settings';
+export const ENTITY_NAMES: EntityName[] = ['folders', 'projects', 'tags', 'tasks', 'subtasks', 'pomodoros', 'settings'];
+
+export interface EntityMap {
+  folders: Folder;
+  projects: Project;
+  tags: Tag;
+  tasks: Task;
+  subtasks: Subtask;
+  pomodoros: Pomodoro;
+  settings: Settings;
+}

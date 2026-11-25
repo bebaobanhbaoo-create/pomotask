@@ -1,0 +1,249 @@
+import type { ReactNode } from 'react';
+import { Check, Crown, Info, Palette, SlidersHorizontal, Timer, User, List, Play } from 'lucide-react';
+import { useData, useSettings, updateSettings } from '@/data/store';
+import { updateProject } from '@/data/actions';
+import { closeModal, useUI, type SettingsTab } from '@/app/ui';
+import { ALARM_IDS, NOISES, playAlarm, previewNoise } from '@/audio/sounds';
+import { refreshIdle } from '@/timer/timerStore';
+import { ALL_SMART_LISTS } from '@/core/lists';
+import type { SmartListId } from '@/core/types';
+import { THEMES, TIMER_BACKGROUNDS } from '@/data/defaults';
+import { t, type Key } from '@/i18n';
+import { Modal, Segmented, Switch } from './common';
+import { AccountPanel } from './Account';
+import { SMART_META } from './Sidebar';
+import { BACKGROUNDS, noiseName } from './TimerScreen';
+import { projectName } from './dialogs';
+import { isDesktop } from '@/platform/bridge';
+
+const TABS: { id: SettingsTab; icon: ReactNode; label: Key }[] = [
+  { id: 'account', icon: <User size={16} />, label: 'account' },
+  { id: 'premium', icon: <Crown size={16} color="#f4b400" />, label: 'premium' },
+  { id: 'general', icon: <SlidersHorizontal size={16} />, label: 'general' },
+  { id: 'timer', icon: <Timer size={16} />, label: 'pomo_timer' },
+  { id: 'projects', icon: <List size={16} />, label: 'projects_settings' },
+  { id: 'appearance', icon: <Palette size={16} />, label: 'appearance' },
+  { id: 'about', icon: <Info size={16} />, label: 'about' },
+];
+
+export const APP_VERSION = '0.1.0';
+
+export function SettingsModal() {
+  const tab = useUI((s) => s.settingsTab);
+  return (
+    <Modal title={t('settings')} onClose={closeModal} wide>
+      <div className="settings">
+        <div className="settings-nav">
+          {TABS.map((x) => (
+            <div key={x.id} className={'nav-item' + (tab === x.id ? ' active' : '')} onClick={() => useUI.setState({ settingsTab: x.id })}>
+              {x.icon}
+              <span className="label">{t(x.label)}</span>
+            </div>
+          ))}
+        </div>
+        <div className="settings-body">
+          {tab === 'account' && <AccountPanel />}
+          {tab === 'premium' && <Premium />}
+          {tab === 'general' && <General />}
+          {tab === 'timer' && <TimerSettings />}
+          {tab === 'projects' && <ProjectsSettings />}
+          {tab === 'appearance' && <Appearance />}
+          {tab === 'about' && <About />}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="set-row">
+      <span className="k">
+        {label}
+        {hint && <small>{hint}</small>}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+function Premium() {
+  const items: Key[] = ['pur_sync', 'pur_history', 'pur_cloud', 'pur_pomo_add', 'pur_report', 'pur_repeat', 'pur_project', 'pur_reminder', 'pur_tag', 'pur_sound', 'pur_folder', 'pur_theme', 'pur_task_pomo', 'pur_pomodoro'];
+  return (
+    <div>
+      <div className="set-title">{t('premium_title')}</div>
+      <div className="premium-grid" style={{ margin: '14px 0 22px' }}>
+        {items.map((k) => (
+          <div key={k}>
+            <Check size={16} color="var(--accent)" /> {t(k)}
+          </div>
+        ))}
+      </div>
+      <div className="card" style={{ textAlign: 'center', color: 'var(--text-2)' }}>
+        <Crown size={22} color="#f4b400" />
+        <div style={{ marginTop: 6 }}>{t('premium_all_included')}</div>
+      </div>
+    </div>
+  );
+}
+
+function General() {
+  const st = useSettings();
+  return (
+    <div>
+      <Row label={t('language')}>
+        <Segmented value={st.language} options={[{ value: 'vi', label: 'Tiếng Việt' }, { value: 'en', label: 'English' }]} onChange={(v) => void updateSettings({ language: v })} />
+      </Row>
+      <Row label={t('play_complete_sound')}>
+        <Switch on={st.playCompleteSound} onChange={(v) => void updateSettings({ playCompleteSound: v })} label={t('play_complete_sound')} />
+      </Row>
+      <Row label={t('new_task_on_top')}>
+        <Switch on={st.newTaskOnTop} onChange={(v) => void updateSettings({ newTaskOnTop: v })} label={t('new_task_on_top')} />
+      </Row>
+      <div className="set-title">{t('feature_toggles')}</div>
+      <Row label={t('ranking')}>
+        <Switch on={st.featureRanking} onChange={(v) => void updateSettings({ featureRanking: v })} label={t('ranking')} />
+      </Row>
+      <Row label={t('forest')}>
+        <Switch on={st.featureForest} onChange={(v) => void updateSettings({ featureForest: v })} label={t('forest')} />
+      </Row>
+      <Row label={t('group')}>
+        <Switch on={st.featureGroup} onChange={(v) => void updateSettings({ featureGroup: v })} label={t('group')} />
+      </Row>
+      {isDesktop() && (
+        <>
+          <div className="set-title">{t('desktop_options')}</div>
+          <p className="small muted">{t('close_to_tray')}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+const LENGTHS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 120];
+const BREAKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 45, 60];
+
+function TimerSettings() {
+  const st = useSettings();
+  const set = (c: Parameters<typeof updateSettings>[0]) => void updateSettings(c).then(refreshIdle);
+  const minSel = (value: number, opts: number[], onChange: (v: number) => void) => (
+    <select className="select" value={value} onChange={(e) => onChange(Number(e.target.value))}>
+      {[...new Set([...opts, value])].sort((a, b) => a - b).map((m) => (
+        <option key={m} value={m}>{t('n_minutes', m)}</option>
+      ))}
+    </select>
+  );
+  return (
+    <div>
+      <Row label={t('pomo_length')}>{minSel(st.pomodoroLength, LENGTHS, (v) => set({ pomodoroLength: v }))}</Row>
+      <Row label={t('short_break_length')}>{minSel(st.shortBreakLength, BREAKS, (v) => set({ shortBreakLength: v }))}</Row>
+      <Row label={t('long_break_length')}>{minSel(st.longBreakLength, BREAKS, (v) => set({ longBreakLength: v }))}</Row>
+      <Row label={t('long_break_after')}>
+        <select className="select" value={st.longBreakAfter} onChange={(e) => set({ longBreakAfter: Number(e.target.value) })}>
+          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>{t('n_pomodoros', n)}</option>
+          ))}
+        </select>
+      </Row>
+      <div style={{ height: 14 }} />
+      <Row label={t('auto_start_pomo')}><Switch on={st.autoStartPomodoro} onChange={(v) => set({ autoStartPomodoro: v })} label={t('auto_start_pomo')} /></Row>
+      <Row label={t('auto_start_break')}><Switch on={st.autoStartBreak} onChange={(v) => set({ autoStartBreak: v })} label={t('auto_start_break')} /></Row>
+      <Row label={t('disable_break')}><Switch on={st.disableBreak} onChange={(v) => set({ disableBreak: v })} label={t('disable_break')} /></Row>
+
+      <div className="set-title">{t('alarm_sound')}</div>
+      <Row label={t('volume')}>
+        <input type="range" min={0} max={1} step={0.05} value={st.alarmVolume} onChange={(e) => void updateSettings({ alarmVolume: Number(e.target.value) })} onMouseUp={() => playAlarm(st.workAlarm, st.alarmVolume)} />
+      </Row>
+      {(['workAlarm', 'breakAlarm'] as const).map((k) => (
+        <Row key={k} label={t(k === 'workAlarm' ? 'focus_alarm' : 'break_alarm')}>
+          <button className="icon-btn" onClick={() => playAlarm(st[k], st.alarmVolume)} aria-label="preview"><Play size={14} /></button>
+          <select className="select" value={st[k]} onChange={(e) => { void updateSettings({ [k]: e.target.value }); playAlarm(e.target.value, st.alarmVolume); }}>
+            {ALARM_IDS.map((a) => (
+              <option key={a} value={a}>{alarmName(a)}</option>
+            ))}
+          </select>
+        </Row>
+      ))}
+
+      <div className="set-title">{t('white_noise')}</div>
+      <Row label={t('volume')}>
+        <input type="range" min={0} max={1} step={0.05} value={st.whiteNoiseVolume} onChange={(e) => void updateSettings({ whiteNoiseVolume: Number(e.target.value) }).then(refreshIdle)} />
+      </Row>
+      <div className="noise-grid">
+        {NOISES.map((n) => (
+          <button key={n} className={st.whiteNoise === n ? 'on' : ''} onClick={() => { void updateSettings({ whiteNoise: n }); previewNoise(n, st.whiteNoiseVolume, () => void refreshIdle()); }}>
+            {noiseName(n)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const ALARM_NAMES: Record<string, [string, string]> = {
+  none: ['Tắt', 'None'], timer: ['Hẹn giờ', 'Timer'], beeps: ['Bíp', 'Beeps'], bell: ['Chuông', 'Bell'], chime: ['Chuông gió', 'Chime'], marimba: ['Marimba', 'Marimba'],
+  digital: ['Kỹ thuật số', 'Digital'], fanfare: ['Kèn chiến thắng', 'Fanfare'], piano: ['Dương cầm', 'Piano'], harp: ['Đàn hạc', 'Harp'], victory: ['Khải hoàn', 'Triumph'],
+  whistle: ['Còi', 'Whistle'], cuckoo: ['Cúc cu', 'Cuckoo'], bicycle: ['Chuông xe đạp', 'Bicycle Bell'], school: ['Chuông trường', 'School Bell'], windup: ['Lên dây cót', 'Wind Up'], ringtone: ['Nhạc chuông', 'Ring Tone'],
+};
+export const alarmName = (id: string) => ALARM_NAMES[id]?.[useData.getState().settings.settings?.language === 'vi' ? 0 : 1] ?? id;
+
+function ProjectsSettings() {
+  const st = useSettings();
+  const projects = Object.values(useData((s) => s.projects)).filter((p) => !p.deleted && p.hidden);
+  const toggle = (id: SmartListId, on: boolean) => void updateSettings({ visibleSmartLists: on ? [...st.visibleSmartLists, id] : st.visibleSmartLists.filter((x) => x !== id) });
+  return (
+    <div>
+      <div className="set-title">{t('smart_lists')}</div>
+      {ALL_SMART_LISTS.map((id) => (
+        <Row key={id} label={t(SMART_META[id].label)}>
+          <Switch on={st.visibleSmartLists.includes(id)} onChange={(v) => toggle(id, v)} label={t(SMART_META[id].label)} />
+        </Row>
+      ))}
+      <div className="set-title">{t('completed_projects')}</div>
+      {!projects.length && <p className="small muted">—</p>}
+      {projects.map((p) => (
+        <Row key={p.id} label={projectName(p)}>
+          <button className="btn" onClick={() => void updateProject(p.id, { hidden: false })}>{t('restore')}</button>
+        </Row>
+      ))}
+    </div>
+  );
+}
+
+function Appearance() {
+  const st = useSettings();
+  return (
+    <div>
+      <Row label={t('dark_mode')}>
+        <Segmented value={st.darkMode} options={[{ value: 'light', label: t('mode_light') }, { value: 'dark', label: t('mode_dark') }, { value: 'auto', label: t('mode_auto') }]} onChange={(v) => void updateSettings({ darkMode: v })} />
+      </Row>
+      <div className="set-title">{t('theme')}</div>
+      <div className="theme-swatches">
+        {THEMES.map((th) => (
+          <button key={th.id} style={{ background: th.color }} onClick={() => void updateSettings({ theme: th.id })} aria-label={th.id}>
+            {st.theme === th.id && <Check size={20} />}
+          </button>
+        ))}
+      </div>
+      <div className="set-title">{t('timer_background')}</div>
+      <div className="bg-swatches">
+        {TIMER_BACKGROUNDS.map((b) => (
+          <button key={b} className={st.timerBackground === b ? 'on' : ''} style={{ background: BACKGROUNDS[b] }} onClick={() => void updateSettings({ timerBackground: b })} aria-label={b} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function About() {
+  return (
+    <div>
+      <div style={{ textAlign: 'center', padding: '20px 0' }}>
+        <img src="./icon.svg" alt="" width={64} height={64} />
+        <h2 style={{ margin: '8px 0 4px' }}>{t('app_name')}</h2>
+        <p className="muted small">{t('about_desc')}</p>
+      </div>
+      <Row label={t('version')}><span className="muted">{APP_VERSION}</span></Row>
+    </div>
+  );
+}
