@@ -1,5 +1,5 @@
 import { addDays, dayKey, startOfWeek } from './dates';
-import type { DayKey, ID, Pomodoro, Project, Settings, SmartListId, SortMode, Task } from './types';
+import type { DayKey, ID, Pomodoro, Project, Settings, SmartListId, SortMode, Subtask, Task } from './types';
 
 /** What the main pane is showing. */
 export type ListRef =
@@ -9,7 +9,7 @@ export type ListRef =
   | { kind: 'search'; query: string };
 
 export const ALL_SMART_LISTS: SmartListId[] = [
-  'today', 'tomorrow', 'week', 'next7', 'overdue', 'planned', 'someday', 'high', 'medium', 'low', 'all', 'completed',
+  'today', 'tomorrow', 'week', 'next7', 'overdue', 'planned', 'calendar', 'someday', 'high', 'medium', 'low', 'all', 'completed',
 ];
 /** Default visible lists, same as the reference app. */
 export const DEFAULT_SMART_LISTS: SmartListId[] = ['today', 'tomorrow', 'week', 'planned', 'completed'];
@@ -31,6 +31,7 @@ export function smartListMatches(id: SmartListId, t: Task, today: DayKey): boole
     case 'overdue':
       return due !== null && due < today;
     case 'planned':
+    case 'calendar':
       return due !== null;
     case 'someday':
       return due === null;
@@ -50,7 +51,14 @@ export function smartListMatches(id: SmartListId, t: Task, today: DayKey): boole
  * only when they were completed today (they show under the "completed" fold),
  * matching the reference behaviour of keeping today's finished items visible.
  */
-export function tasksForList(ref: ListRef, tasks: Task[], projects: Project[], today: DayKey, now = Date.now()): Task[] {
+export interface ListOptions {
+  /** Keep tasks completed today in the Today list (default true). */
+  showCompletedInToday?: boolean;
+  /** Subtasks, so search also matches subtask names. */
+  subtasks?: Subtask[];
+}
+
+export function tasksForList(ref: ListRef, tasks: Task[], projects: Project[], today: DayKey, now = Date.now(), opts: ListOptions = {}): Task[] {
   const hiddenProjects = new Set(projects.filter((p) => p.hidden || p.deleted).map((p) => p.id));
   const live = tasks.filter((t) => !t.deleted);
   const todayKey = dayKey(now);
@@ -64,7 +72,8 @@ export function tasksForList(ref: ListRef, tasks: Task[], projects: Project[], t
     case 'search': {
       const q = ref.query.trim().toLowerCase();
       if (!q) return [];
-      return live.filter((t) => t.name.toLowerCase().includes(q) || t.note.toLowerCase().includes(q));
+      const subHit = new Set((opts.subtasks ?? []).filter((s) => !s.deleted && s.name.toLowerCase().includes(q)).map((s) => s.taskId));
+      return live.filter((t) => t.name.toLowerCase().includes(q) || t.note.toLowerCase().includes(q) || subHit.has(t.id));
     }
     case 'smart': {
       const visible = live.filter((t) => !hiddenProjects.has(t.projectId));
@@ -73,7 +82,7 @@ export function tasksForList(ref: ListRef, tasks: Task[], projects: Project[], t
         if (t.completed) {
           // A completed task stays in a date list on the day it was finished.
           if (!recentDone(t)) return false;
-          if (ref.id === 'today') return true;
+          if (ref.id === 'today') return opts.showCompletedInToday !== false;
           return smartListMatches(ref.id, { ...t, completed: false }, today);
         }
         return smartListMatches(ref.id, t, today);
@@ -141,8 +150,14 @@ export function sortTasks(tasks: Task[], mode: SortMode, projects: Project[]): T
 }
 
 /** Default due date for a task created while viewing a list. */
-export function defaultsForNewTask(ref: ListRef, today: DayKey): { dueDate: DayKey | null; priority?: 0 | 1 | 2 | 3; isToday?: boolean } {
-  if (ref.kind !== 'smart') return { dueDate: null };
+export function defaultsForNewTask(
+  ref: ListRef,
+  today: DayKey,
+  defaultDue: 'none' | 'today' | 'tomorrow' = 'none',
+): { dueDate: DayKey | null; priority?: 0 | 1 | 2 | 3; isToday?: boolean } {
+  // Lists without an implied date use the "default due date" setting.
+  const fallback = defaultDue === 'today' ? today : defaultDue === 'tomorrow' ? addDays(today, 1) : null;
+  if (ref.kind !== 'smart') return { dueDate: fallback };
   switch (ref.id) {
     case 'today':
       return { dueDate: today };
@@ -151,14 +166,17 @@ export function defaultsForNewTask(ref: ListRef, today: DayKey): { dueDate: DayK
     case 'week':
     case 'next7':
     case 'planned':
+    case 'calendar':
       return { dueDate: today };
-    case 'high':
-      return { dueDate: null, priority: 3 };
-    case 'medium':
-      return { dueDate: null, priority: 2 };
-    case 'low':
-      return { dueDate: null, priority: 1 };
-    default:
+    case 'someday':
       return { dueDate: null };
+    case 'high':
+      return { dueDate: fallback, priority: 3 };
+    case 'medium':
+      return { dueDate: fallback, priority: 2 };
+    case 'low':
+      return { dueDate: fallback, priority: 1 };
+    default:
+      return { dueDate: fallback };
   }
 }

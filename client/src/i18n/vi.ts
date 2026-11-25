@@ -370,4 +370,27 @@ export const vi: Dict = {
   tasks_tab: 'Nhiệm vụ',
   me_tab: 'Tôi',
   quit: 'Thoát',
+
+  list_calendar: 'Lịch',
+  cal_all_day: 'Cả ngày',
+  cal_scheduled: 'Đã lên lịch',
+  cal_completed: 'Đã hoàn thành',
+  cal_no_tasks: 'Không có gì trong ngày này',
+  cal_add_task: 'Thêm nhiệm vụ vào {0}, nhấn Enter để lưu',
+
+  forgot_password: 'Quên mật khẩu?',
+  reset_password: 'Đặt lại mật khẩu',
+  reset_prompt: 'Nhập email, chúng tôi sẽ gửi liên kết để đặt lại mật khẩu.',
+  reset_sent: 'Nếu email này có tài khoản, liên kết đặt lại mật khẩu đã được gửi. Hãy kiểm tra hộp thư.',
+  send: 'Gửi',
+  err_reset_token: 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.',
+  err_mail: 'Máy chủ chưa gửi được email. Hãy thử lại sau.',
+  back: 'Quay lại',
+
+  forest_ranking: 'Xếp hạng',
+  forest_ranking_tip: 'Xếp theo tổng ánh nắng đã thu. Cập nhật mỗi giờ.',
+  show_completed_in_today: 'Hiện nhiệm vụ đã hoàn thành trong Hôm nay',
+  default_due: 'Hạn mặc định cho nhiệm vụ mới',
+  focus_of_subtask: 'Thời gian tập trung: {0}',
+  long_press_hint: 'Nhấn giữ một nhiệm vụ để xem thêm thao tác',
 };

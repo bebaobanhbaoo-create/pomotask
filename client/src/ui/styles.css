@@ -959,6 +959,143 @@ textarea.input {
   color: #fff;
 }
 
+/* ---------- touch ---------- */
+.touch-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 90;
+  pointer-events: none;
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+  border-radius: 8px;
+  padding: 10px 14px;
+  max-width: 240px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.95;
+}
+.touch-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+.task-row,
+.nav-item,
+.mg-day {
+  -webkit-touch-callout: none;
+}
+@media (hover: none) {
+  /* No hover on phones: always show the controls that appear on hover. */
+  .nav-item .more {
+    display: inline-grid;
+  }
+  .nav-item:hover .meta {
+    display: flex;
+  }
+  .nav-item:hover {
+    background: transparent;
+  }
+  .nav-item.active {
+    background: var(--selected);
+  }
+  .subtask .x {
+    opacity: 1;
+  }
+}
+
+/* ---------- calendar view ---------- */
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.mg-wd {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.mg-day {
+  min-height: 92px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 4px;
+  cursor: pointer;
+  min-width: 0;
+}
+.mg-day:nth-child(7n + 7) {
+  border-right: 0;
+}
+.mg-day:hover {
+  background: var(--panel-2);
+}
+.mg-day.other .mg-num {
+  color: var(--text-3);
+}
+.mg-day.sel {
+  background: var(--accent-soft);
+}
+.mg-day.over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+.mg-num {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  border-radius: 50%;
+  margin-bottom: 2px;
+}
+.mg-day.today .mg-num {
+  background: var(--accent);
+  color: #fff;
+}
+.mg-chip {
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 4px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel-2);
+  border-radius: 3px;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mg-chip.done {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.mg-more {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.cal-day-panel {
+  margin-top: 16px;
+}
+@media (max-width: 760px) {
+  .mg-day {
+    min-height: 54px;
+    padding: 2px;
+  }
+  .mg-chip {
+    font-size: 0;
+    height: 4px;
+    line-height: 4px;
+    padding: 0;
+  }
+  .mg-more {
+    display: none;
+  }
+}
+
 /* ---------- mini timer ---------- */
 .mini-timer {
   position: absolute;

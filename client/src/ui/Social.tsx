@@ -99,7 +99,59 @@ function Tree({ stage }: { stage: number }) {
   );
 }
 
+interface ForestRankRow { rank: number; name: string; avatar: string | null; grams: number; me: boolean }
+
+function ForestRanking() {
+  const auth = useAuth((s) => s.auth);
+  const [data, setData] = useState<{ top: ForestRankRow[]; me: { rank: number | null; grams: number } } | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (auth) api<{ top: ForestRankRow[]; me: { rank: number | null; grams: number } }>('/ranking/forest').then(setData, (e) => setErr(errText(e)));
+  }, [auth]);
+  if (!auth) return <NeedSignIn />;
+  return (
+    <>
+      <p className="small muted" style={{ marginTop: 0 }}>{t('forest_ranking_tip')}</p>
+      {err && <div className="error">{err}</div>}
+      {data && (
+        <>
+          <div className="rank-row me" style={{ padding: '0 8px', marginBottom: 8 }}>
+            <span className="n">{data.me.rank ?? '–'}</span>
+            <Avatar src={auth.avatar} />
+            <span style={{ flex: 1 }}>{t('rank_me')}</span>
+            <span>{data.me.rank ? `${data.me.grams}g` : t('rank_none')}</span>
+          </div>
+          {data.top.map((r) => (
+            <div key={r.rank} className={'rank-row' + (r.me ? ' me' : '')} style={{ padding: '0 8px' }}>
+              <span className={'n' + (r.rank <= 3 ? ` g${r.rank}` : '')}>{r.rank <= 3 ? <Crown size={16} /> : r.rank}</span>
+              <Avatar src={r.avatar} />
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
+              <span className="muted"><Sun size={12} style={{ verticalAlign: 'middle' }} /> {r.grams}g</span>
+            </div>
+          ))}
+          {!data.top.length && <div className="empty">{t('no_data')}</div>}
+        </>
+      )}
+    </>
+  );
+}
+
 export function ForestModal() {
+  const [tab, setTab] = useState<'forest' | 'ranking'>('forest');
+  return (
+    <Modal title={t('forest')} onClose={closeModal}>
+      <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 12 }}>
+        <div className="segmented">
+          <button className={tab === 'forest' ? 'on' : ''} onClick={() => setTab('forest')}>{t('forest')}</button>
+          <button className={tab === 'ranking' ? 'on' : ''} onClick={() => setTab('ranking')}>{t('forest_ranking')}</button>
+        </div>
+      </div>
+      {tab === 'forest' ? <ForestBody /> : <div className="modal-body" style={{ minHeight: 360 }}><ForestRanking /></div>}
+    </Modal>
+  );
+}
+
+function ForestBody() {
   const { forest } = useForest();
   const [now, setNow] = useState(Date.now());
   const [guide, setGuide] = useState(false);
@@ -113,7 +165,7 @@ export function ForestModal() {
   const ripe = nextRipeIn(forest, now);
   const drops = [...forest.drops].sort((a, b) => b.createdAt - a.createdAt);
   return (
-    <Modal title={t('forest')} onClose={closeModal}>
+    <>
       <div className="modal-body">
         <div className="forest-hero">
           <Tree stage={stage} />
@@ -150,7 +202,7 @@ export function ForestModal() {
           );
         })}
       </div>
-    </Modal>
+    </>
   );
 }
 

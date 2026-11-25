@@ -12,5 +12,11 @@
     "dev": "node --watch src/main.ts",
     "test": "node --test --test-reporter=spec \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.1"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
   }
 }

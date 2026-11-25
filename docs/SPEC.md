@@ -28,6 +28,17 @@
   kéo dài thời gian khi đang chạy (8.6), "giữ màn hình sáng", lịch (calendar view), báo cáo năm (8.4).
 - Không tìm thấy tài liệu chính thức về giới hạn bản miễn phí.
 
+### 1.2 Bổ sung sau rà soát lần 2 (đã làm)
+- **Lịch** (danh sách thông minh `calendar`, bật trong Cài đặt → Dự án): lưới tháng, nhiệm vụ theo hạn và theo ngày hoàn thành, "Cả ngày"/giờ nhắc, thêm nhiệm vụ cho ngày đã chọn, kéo nhiệm vụ sang ngày khác để đổi hạn. Căn cứ: chuỗi `prj_calendar`, `cal_*` và bảng `Schedule` trong bộ cài.
+- **Quên mật khẩu**: `POST /auth/forgot` gửi email liên kết `/reset?token=…` (hiệu lực 1 giờ, dùng một lần, tối đa 3 email/giờ, không lộ email có tồn tại hay không); trang đặt lại do server phục vụ. Đặt lại hoặc đổi mật khẩu sẽ đăng xuất mọi thiết bị khác.
+- **Xếp hạng Rừng**: theo tổng ánh nắng đã thu, cập nhật mỗi giờ (`frt_ranking`, `PrevRankForest`).
+- **Hiện nhiệm vụ đã hoàn thành trong Hôm nay** (khoá `ShowFinishedTasksInToday`), mặc định bật.
+- **Hạn mặc định cho nhiệm vụ mới** (khoá `DefaultDeadline`): Không / Hôm nay / Ngày mai, áp dụng khi tạo ở danh sách không có ngày ngầm định (dự án, nhãn, Tất cả, ưu tiên). *Hành vi suy ra từ tên khoá, chưa đối chiếu được với bản gốc.*
+- Thời gian tập trung của từng **subtask**; **tìm kiếm** cả trong subtask.
+- **Cảm ứng (iPhone)**: nhấn giữ = menu chuột phải; nhấn giữ rồi kéo = sắp xếp / chuyển dự án / đổi ngày (thả lên dự án, Hôm nay, Ngày mai, Một ngày nào đó, ô ngày trong Lịch); các nút chỉ hiện khi rê chuột luôn hiển thị trên thiết bị cảm ứng.
+- **Ngôn ngữ**: theo yêu cầu, ứng dụng chỉ dùng **tiếng Việt** (không tái tạo 30 ngôn ngữ của bản gốc).
+- Chưa làm: âm nền thu thật cho Quán cà phê/Thư viện/Lớp học (cần nguồn âm thanh có giấy phép).
+
 ## 2. Bố cục giao diện (desktop)
 
 - **Header**: avatar + "Đăng nhập | Đăng ký" (trái); phải: Premium, Nhóm, Rừng, Bảng xếp hạng, Báo cáo, Thông báo, Cài đặt.

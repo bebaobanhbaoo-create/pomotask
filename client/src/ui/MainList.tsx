@@ -13,6 +13,7 @@ import { Calendar, MenuItem, Popover, Tomatoes, formatDay, usePopover } from './
 import { listTitle } from './Sidebar';
 import { projectName } from './dialogs';
 import { TaskMenu, openTimerFor } from './TaskMenu';
+import { moveId, useTouchActions } from './touch';
 
 function Stat({ value, label, time }: { value: number; label: string; time?: boolean }) {
   let v: React.ReactNode = value;
@@ -52,7 +53,11 @@ export function MainList({ onMenu }: { onMenu?: () => void }) {
 
   const projects = useMemo(() => Object.values(projectsMap), [projectsMap]);
   const pomodoros = useMemo(() => Object.values(pomosMap), [pomosMap]);
-  const tasks = useMemo(() => tasksForList(list, Object.values(tasksMap), projects, today), [list, tasksMap, projects, today]);
+  const subsMap = useData((s) => s.subtasks);
+  const tasks = useMemo(
+    () => tasksForList(list, Object.values(tasksMap), projects, today, Date.now(), { showCompletedInToday: st.showCompletedInToday, subtasks: list.kind === 'search' ? Object.values(subsMap) : undefined }),
+    [list, tasksMap, projects, today, st.showCompletedInToday, subsMap],
+  );
   const stats = listStats(tasks, pomodoros, st, today);
   const open = sortTasks(tasks.filter((x) => !x.completed), st.sortMode, projects);
   const done = tasks.filter((x) => x.completed).sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
@@ -169,13 +174,11 @@ function TaskGroup({ tasks, pomoCount, showProject, reorderable }: { tasks: Task
   const [overId, setOverId] = useState<ID | null>(null);
   const drop = (target: ID) => {
     if (!dragId || dragId === target) return;
-    const ids = tasks.map((x) => x.id).filter((id) => id !== dragId);
-    ids.splice(ids.indexOf(target), 0, dragId);
-    void reorder('tasks', ids);
+    void reorder('tasks', moveId(tasks.map((x) => x.id), dragId, target));
     if (useData.getState().settings.settings?.sortMode !== 'custom') void updateSettings({ sortMode: 'custom' });
   };
   return (
-    <>
+    <div data-task-list>
       {tasks.map((x) => (
         <TaskRow
           key={x.id}
@@ -207,7 +210,7 @@ function TaskGroup({ tasks, pomoCount, showProject, reorderable }: { tasks: Task
           }}
         />
       ))}
-    </>
+    </div>
   );
 }
 
@@ -233,10 +236,13 @@ function TaskRow({ task, actual, showProject, dnd }: { task: Task; actual: numbe
   const subDone = subList.filter((x) => x.completed).length;
   const tags = task.tagIds.map((id) => tagsMap[id]).filter((x) => x && !x.deleted);
   const overdue = !task.completed && task.dueDate !== null && task.dueDate < today;
+  const touch = useTouchActions({ taskId: task.completed ? undefined : task.id, label: task.name, onMenu: (x, y) => menu.openAt(x, y) });
 
   return (
     <div
       className={'task-row' + (selected ? ' selected' : '') + (task.completed ? ' done' : '') + (dnd.dragging ? ' dragging' : '') + (dnd.over ? ' drop-before' : '')}
+      data-drop={task.completed ? undefined : `task:${task.id}`}
+      {...touch}
       onClick={() => selectTask(task.id)}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -321,7 +327,7 @@ function AddTask() {
   const projPop = usePopover();
   const input = useRef<HTMLInputElement>(null);
   const today = todayKey();
-  const defaults = defaultsForNewTask(list, today);
+  const defaults = defaultsForNewTask(list, today, useSettings().defaultDue);
   const targetProject: Project | undefined = proj ? projectsMap[proj] : list.kind === 'project' ? projectsMap[list.id] : defaultProject();
   const effectiveDue = due === undefined ? defaults.dueDate : due;
 

@@ -64,6 +64,7 @@ $env:PORT=8787; $env:DATA_DIR="D:\pomotask-data"; npm start
 ```
 
 - Data lives in `DATA_DIR/pomotask.db` (SQLite); a token secret is generated in `DATA_DIR/secret` on first run (or set `TOKEN_SECRET`).
+- Password-reset emails: set `SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com:465`), `MAIL_FROM` and `PUBLIC_URL` (the server's public address, used in the emailed link). Without `SMTP_URL` the email is printed to the server console.
 - Put it behind HTTPS (e.g. Caddy/nginx) for real use. The iPhone app may only use plain HTTP for local-network addresses.
 - In the app: **Sign In → Sync server** to point a device to your server URL.
 

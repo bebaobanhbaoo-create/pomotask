@@ -3,7 +3,7 @@ import { Check, ChevronDown, Expand, Hourglass, Music, Pause, Play, Square, X, L
 import * as M from '@/core/timer';
 import { dayKey, formatClock, formatDuration, today as todayKey } from '@/core/dates';
 import { tasksForList } from '@/core/lists';
-import { settings, useData, useSettings, updateSettings } from '@/data/store';
+import { useData, useSettings, updateSettings } from '@/data/store';
 import { finishStopwatch, pauseTimer, resumeTimer, selectTask as selectTimerTask, setTimerMode, skipBreak, startBreak, startFocus, stopTimer, useTimer, refreshIdle } from '@/timer/timerStore';
 import { completeTaskFx } from '@/app/effects';
 import { useUI } from '@/app/ui';
@@ -33,7 +33,7 @@ const NOISE_NAMES: Record<'vi' | 'en', Record<string, string>> = {
   vi: { none: 'Tắt', ticking: 'Tích tắc', fastTicking: 'Đếm ngược', metronome: 'Máy đếm nhịp', rain: 'Mưa', stream: 'Suối', ocean: 'Biển', wind: 'Gió', crickets: 'Dế đêm', fire: 'Lửa trại', cafe: 'Quán cà phê', white: 'Nhiễu trắng', pink: 'Nhiễu hồng', brown: 'Nhiễu nâu' },
   en: { none: 'None', ticking: 'Tic-tac', fastTicking: 'Countdown', metronome: 'Metronome', rain: 'Rain', stream: 'Stream', ocean: 'Ocean Shore', wind: 'Wind', crickets: 'Crickets', fire: 'Bonfire', cafe: 'Cafe', white: 'White Noise', pink: 'Pink Noise', brown: 'Brown Noise' },
 };
-export const noiseName = (id: string) => NOISE_NAMES[settings().language]?.[id] ?? id;
+export const noiseName = (id: string) => NOISE_NAMES.vi[id] ?? id;
 
 export function phaseLabel(s: M.TimerState): string {
   if (s.phase === 'shortBreak') return t('short_break');

@@ -2,11 +2,28 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DB } from './db.ts';
 import { hashPassword, signToken, verifyPassword, verifyToken } from './auth.ts';
+import { createHash } from 'node:crypto';
+import { resetEmail, resetPage, type SendMail } from './mail.ts';
 
 export interface AppOptions {
   db: DB;
   secret: string;
+  /** Sends email (password reset). */
+  sendMail?: SendMail;
+  /** Public base URL of this server, used in emailed links (e.g. https://sync.example.com). */
+  publicUrl?: string;
 }
+
+/** A handler result rendered as an HTML page instead of JSON. */
+class Html {
+  body: string;
+  constructor(body: string) {
+    this.body = body;
+  }
+}
+
+const RESET_TTL_MS = 3600_000;
+const RESET_PER_HOUR = 3;
 
 const ENTITIES = new Set(['folders', 'projects', 'tags', 'tasks', 'subtasks', 'pomodoros', 'settings']);
 const MAX_BODY = 8 * 1024 * 1024;
@@ -45,7 +62,7 @@ interface UserRow {
   seq: number;
 }
 
-export function createApp({ db, secret }: AppOptions) {
+export function createApp({ db, secret, sendMail, publicUrl }: AppOptions) {
   const routes: { method: string; re: RegExp; h: Handler }[] = [];
   const route = (method: string, path: string, h: Handler) => {
     routes.push({ method, re: new RegExp('^' + path.replace(/:[a-z]+/g, '([^/]+)') + '$'), h });
@@ -80,7 +97,45 @@ export function createApp({ db, secret }: AppOptions) {
     const u = userById(uid())!;
     if (typeof body.oldPassword !== 'string' || !verifyPassword(body.oldPassword, u.pass_hash)) throw new HttpError(400, 'err_pwd_old');
     if (!validPassword(body.newPassword)) throw new HttpError(400, 'err_pwd_format');
-    db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(hashPassword(body.newPassword), u.id);
+    // Bump the token version: every other signed-in device is signed out.
+    db.prepare('UPDATE users SET pass_hash = ?, token_version = token_version + 1 WHERE id = ?').run(hashPassword(body.newPassword), u.id);
+    return issue(userById(u.id)!);
+  });
+
+  // ---------- password reset ----------
+  const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+
+  route('POST', '/auth/forgot', async ({ body, req }) => {
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (!validEmail(email)) throw new HttpError(400, 'err_acct_format');
+    const u = db.prepare('SELECT * FROM users WHERE email = ?').get(email) as UserRow | undefined;
+    // Same answer whether or not the account exists (no account enumeration).
+    if (!u) return { ok: true };
+    const now = Date.now();
+    const recent = (db.prepare('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND created_at > ?').get(u.id, now - 3600_000) as { n: number }).n;
+    if (recent >= RESET_PER_HOUR) return { ok: true };
+    const token = randomBytes(32).toString('base64url');
+    db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').run(sha256(token), u.id, now + RESET_TTL_MS, now);
+    const base = (publicUrl ?? `http://${req.headers.host ?? 'localhost'}`).replace(/\/+$/, '');
+    const mail = resetEmail(`${base}/reset?token=${encodeURIComponent(token)}`);
+    try {
+      await sendMail?.({ to: u.email, ...mail });
+    } catch (e) {
+      console.error('[mail] send failed', e);
+      throw new HttpError(502, 'err_mail');
+    }
+    return { ok: true };
+  });
+
+  route('GET', '/reset', ({ url }) => new Html(resetPage(url.searchParams.get('token') ?? '')));
+
+  route('POST', '/auth/reset', ({ body }) => {
+    const token = String(body.token ?? '');
+    if (!validPassword(body.password)) throw new HttpError(400, 'err_pwd_format');
+    const row = db.prepare('SELECT * FROM password_resets WHERE token_hash = ?').get(sha256(token)) as { user_id: string; expires_at: number; used: number } | undefined;
+    if (!row || row.used || row.expires_at < Date.now()) throw new HttpError(400, 'err_reset_token');
+    db.prepare('UPDATE users SET pass_hash = ?, token_version = token_version + 1 WHERE id = ?').run(hashPassword(body.password), row.user_id);
+    db.prepare('UPDATE password_resets SET used = 1 WHERE user_id = ?').run(row.user_id);
     return { ok: true };
   });
 
@@ -237,6 +292,24 @@ export function createApp({ db, secret }: AppOptions) {
       return { rank: i + 1, name: u ? publicUser(u).name : '?', avatar: u?.avatar ?? null, seconds: r.seconds, me: r.uid === me };
     });
     return { top, me: myIdx >= 0 ? { rank: myIdx + 1, seconds: list[myIdx].seconds } : { rank: null, seconds: 0 }, updatedAt: rankCache?.at };
+  });
+
+  // ---------- forest ranking (total sunlight collected, hourly cache) ----------
+  let forestCache: { at: number; list: { uid: string; grams: number }[] } | null = null;
+  route('GET', '/ranking/forest', ({ uid }) => {
+    const now = Date.now();
+    if (!forestCache || now - forestCache.at >= 3600_000) {
+      const rows = db.prepare(`SELECT user_id, CAST(json_extract(data, '$.collected') AS INTEGER) AS g FROM forest WHERE g > 0 ORDER BY g DESC`).all() as { user_id: string; g: number }[];
+      forestCache = { at: now, list: rows.map((r) => ({ uid: r.user_id, grams: r.g })) };
+    }
+    const me = uid();
+    const list = forestCache.list;
+    const idx = list.findIndex((r) => r.uid === me);
+    const top = list.slice(0, 100).map((r, i) => {
+      const u = userById(r.uid);
+      return { rank: i + 1, name: u ? publicUser(u).name : '?', avatar: u?.avatar ?? null, grams: r.grams, me: r.uid === me };
+    });
+    return { top, me: idx >= 0 ? { rank: idx + 1, grams: list[idx].grams } : { rank: null, grams: 0 }, updatedAt: forestCache.at };
   });
 
   // ---------- groups ----------
@@ -441,7 +514,12 @@ export function createApp({ db, secret }: AppOptions) {
           return u.id;
         },
       };
-      send(200, (await match.h(ctx)) ?? { ok: true });
+      const result = await match.h(ctx);
+      if (result instanceof Html) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' }).end(result.body);
+        return;
+      }
+      send(200, result ?? { ok: true });
     } catch (e) {
       if (e instanceof HttpError) send(e.status, { error: e.code });
       else {

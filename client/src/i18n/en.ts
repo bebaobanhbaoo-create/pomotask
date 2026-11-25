@@ -378,6 +378,32 @@ export const en = {
   tasks_tab: 'Tasks',
   me_tab: 'Me',
   quit: 'Quit',
+
+  // calendar
+  list_calendar: 'Calendar',
+  cal_all_day: 'All Day',
+  cal_scheduled: 'Scheduled',
+  cal_completed: 'Completed',
+  cal_no_tasks: 'Nothing on this day',
+  cal_add_task: 'Add a task on {0}, press Enter to save',
+
+  // password reset
+  forgot_password: 'Forgot password?',
+  reset_password: 'Reset Password',
+  reset_prompt: 'Enter your email address and we will send you a link to reset your password.',
+  reset_sent: 'If an account exists for this email, a reset link has been sent. Check your inbox.',
+  send: 'Send',
+  err_reset_token: 'This reset link is invalid or has expired.',
+  err_mail: 'The server could not send the email. Try again later.',
+  back: 'Back',
+
+  // misc settings
+  forest_ranking: 'Ranking',
+  forest_ranking_tip: 'Ranked by total sunlight collected. Updated hourly.',
+  show_completed_in_today: 'Show completed tasks in Today',
+  default_due: 'Default due date for new tasks',
+  focus_of_subtask: 'Focus time: {0}',
+  long_press_hint: 'Press and hold a task for more actions',
 };
 
 export type Dict = typeof en;

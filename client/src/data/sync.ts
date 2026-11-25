@@ -130,8 +130,16 @@ export function unsyncedChanges(): boolean {
   return hasDirty();
 }
 
+/** Changing the password signs out other devices; this one keeps working with the new token. */
 export async function changePassword(oldPassword: string, newPassword: string) {
-  await api('/auth/password', { body: { oldPassword, newPassword } });
+  const r = await api<AuthResponse>('/auth/password', { body: { oldPassword, newPassword } });
+  const auth = useAuth.getState().auth;
+  if (auth) await saveAuth({ ...auth, token: r.token });
+}
+
+/** Ask the server to email a reset link (same answer whether or not the account exists). */
+export async function requestPasswordReset(email: string) {
+  await api('/auth/forgot', { body: { email }, auth: false, base: useAuth.getState().serverUrl });
 }
 
 export async function updateProfile(changes: { name?: string; avatar?: string | null }) {

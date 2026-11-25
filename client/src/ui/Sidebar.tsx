@@ -1,7 +1,7 @@
 import { useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import {
   Archive, CalendarCheck, CalendarDays, CalendarRange, CheckCircle2, ChevronDown, ChevronRight, Flag, FolderPlus, Folder as FolderIcon,
-  Inbox, List, MoreHorizontal, Plus, Search, Sun, Sunrise, Tag as TagIcon, TagsIcon, AlarmClockOff, X,
+  Inbox, List, MoreHorizontal, Calendar as CalendarIcon, Plus, Search, Sun, Sunrise, Tag as TagIcon, TagsIcon, AlarmClockOff, X,
 } from 'lucide-react';
 import { useData, useSettings } from '@/data/store';
 import { listStats, tasksForList, type ListRef } from '@/core/lists';
@@ -11,6 +11,7 @@ import { openList, useUI } from '@/app/ui';
 import { reorder, updateProject, updateTask, updateFolder } from '@/data/actions';
 import { t, type Key } from '@/i18n';
 import { MenuItem, Popover, usePopover } from './common';
+import { useTouchActions } from './touch';
 import { confirmCompleteProject, confirmDeleteProject, FolderDialog, ProjectDialog, projectName, TagDialog } from './dialogs';
 
 export const SMART_META: Record<SmartListId, { icon: ReactNode; label: Key }> = {
@@ -26,9 +27,10 @@ export const SMART_META: Record<SmartListId, { icon: ReactNode; label: Key }> = 
   low: { icon: <Flag size={18} color="var(--pri-low)" />, label: 'list_low' },
   all: { icon: <List size={18} color="#5b6ef0" />, label: 'list_all' },
   completed: { icon: <CheckCircle2 size={18} color="#a3a3ad" />, label: 'list_completed' },
+  calendar: { icon: <CalendarIcon size={18} color="#e2558f" />, label: 'list_calendar' },
 };
 
-const ORDER: SmartListId[] = ['today', 'tomorrow', 'week', 'next7', 'overdue', 'planned', 'high', 'medium', 'low', 'all', 'someday', 'completed'];
+const ORDER: SmartListId[] = ['today', 'tomorrow', 'week', 'next7', 'overdue', 'planned', 'calendar', 'high', 'medium', 'low', 'all', 'someday', 'completed'];
 
 const sameList = (a: ListRef, b: ListRef) => a.kind === b.kind && (a.kind === 'search' || (a as { id: string }).id === (b as { id: string }).id);
 
@@ -57,7 +59,7 @@ export function Sidebar() {
   const allProjects = useMemo(() => Object.values(projectsMap), [projectsMap]);
 
   const stats = (ref: ListRef) => {
-    const ts = tasksForList(ref, allTasks, allProjects, today).filter((x) => !x.completed);
+    const ts = tasksForList(ref, allTasks, allProjects, today, Date.now(), { showCompletedInToday: st.showCompletedInToday }).filter((x) => !x.completed);
     const s = listStats(ts, allPomos, st, today);
     return { time: formatDuration(s.estimatedSeconds), count: s.remainingCount };
   };
@@ -94,11 +96,23 @@ export function Sidebar() {
   });
 
   const Item = ({ lref: r, icon, label, extra, children, drop }: { lref: ListRef; icon: ReactNode; label: string; extra?: ReactNode; children?: ReactNode; drop?: (e: DragEvent) => void }) => {
-    const s = r.kind === 'smart' && r.id === 'completed' ? null : stats(r);
+    const s = r.kind === 'smart' && (r.id === 'completed' || r.id === 'calendar') ? null : stats(r);
     const key = JSON.stringify(r);
+    // Touch: drop targets for dragged tasks, long-press menu on projects.
+    const touchDrop =
+      r.kind === 'project' ? `project:${r.id}` : r.kind === 'smart' && r.id === 'today' ? `due:${today}` : r.kind === 'smart' && r.id === 'tomorrow' ? `due:${addDays(today, 1)}` : r.kind === 'smart' && r.id === 'someday' ? 'due:none' : undefined;
+    const touch = useTouchActions({
+      onMenu: (x, y) => {
+        if (r.kind !== 'project') return;
+        setMenuFor(projectsMap[r.id]);
+        menu.openAt(x, y);
+      },
+    });
     return (
       <div
         className={'nav-item' + (sameList(list, r) ? ' active' : '') + (dragOver === key ? ' drop-target' : '')}
+        data-drop={touchDrop}
+        {...(r.kind === 'project' ? touch : {})}
         onClick={() => openList(r)}
         {...(drop ? dropProps(key, drop) : {})}
         {...(r.kind === 'project'
@@ -138,7 +152,7 @@ export function Sidebar() {
         <button
           className="icon-btn more"
           style={{ width: 26, height: 26 }}
-          aria-label="menu"
+          aria-label={t('edit_project')}
           onClick={(e) => {
             e.stopPropagation();
             setMenuFor(p);
@@ -225,7 +239,16 @@ export function Sidebar() {
             </div>
             {tags.map((tg) => (
               <div key={tg.id} onContextMenu={(e) => { e.preventDefault(); setDialog({ kind: 'tag', tag: tg }); }}>
-                <Item lref={{ kind: 'tag', id: tg.id }} icon={<TagIcon size={16} color={tg.color} />} label={tg.name} />
+                <Item
+                  lref={{ kind: 'tag', id: tg.id }}
+                  icon={<TagIcon size={16} color={tg.color} />}
+                  label={tg.name}
+                  extra={
+                    <button className="icon-btn more" style={{ width: 26, height: 26 }} aria-label={t('edit_tag')} onClick={(e) => { e.stopPropagation(); setDialog({ kind: 'tag', tag: tg }); }}>
+                      <MoreHorizontal size={16} />
+                    </button>
+                  }
+                />
               </div>
             ))}
           </>

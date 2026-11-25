@@ -230,6 +230,7 @@ function repeatText(k: string, ...a: (string | number)[]): string {
 function SubtaskRow({ id, taskId }: { id: string; taskId: string }) {
   const sb = useData((s) => s.subtasks[id]);
   const timer = useUIRunning(taskId, id);
+  const focusSec = useData((s) => Object.values(s.pomodoros).reduce((a, p) => a + (!p.deleted && p.subtaskId === id ? p.duration : 0), 0));
   const [name, setName] = useState(sb.name);
   useEffect(() => setName(sb.name), [sb.name]);
   return (
@@ -238,6 +239,7 @@ function SubtaskRow({ id, taskId }: { id: string; taskId: string }) {
         {sb.completed && <Check size={10} strokeWidth={3} />}
       </button>
       <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== sb.name && void updateSubtask(id, { name: name.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      {focusSec > 0 && <span className="small muted" title={t('focus_of_subtask', formatDuration(focusSec))}>{formatDuration(focusSec)}</span>}
       {!sb.completed && (
         <button className={'play' + (timer ? ' running' : '')} onClick={() => { void startFocus(taskId, id); useUI.setState({ timerOpen: true }); }} aria-label={t('start_timer')}>
           <Play size={10} fill="currentColor" />

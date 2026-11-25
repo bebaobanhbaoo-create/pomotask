@@ -9,12 +9,8 @@ import { initTimer } from '@/timer/timerStore';
 import { loadForest } from '@/forest/forestStore';
 import { startReminders } from '@/app/effects';
 import { requestNotificationPermission } from '@/platform/bridge';
-import { setLanguage } from '@/i18n';
-import { settings } from '@/data/store';
-
 async function boot() {
   await loadAll();
-  setLanguage(settings().language);
   await loadAuth();
   await initTimer();
   void loadForest();

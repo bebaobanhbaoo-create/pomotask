@@ -85,6 +85,28 @@ describe('smart lists', () => {
     expect(sortTasks([a, b], 'deadline', [])[0]).toBe(a);
     expect(sortTasks([a, b], 'custom', [])[0]).toBe(b);
     expect(defaultsForNewTask({ kind: 'smart', id: 'tomorrow' }, '2026-11-25').dueDate).toBe('2026-11-26');
+    expect(defaultsForNewTask({ kind: 'project', id: 'p' }, '2026-11-25').dueDate).toBeNull();
+    expect(defaultsForNewTask({ kind: 'project', id: 'p' }, '2026-11-25', 'tomorrow').dueDate).toBe('2026-11-26');
+    expect(defaultsForNewTask({ kind: 'smart', id: 'someday' }, '2026-11-25', 'today').dueDate).toBeNull();
+  });
+  it('search matches subtasks; today can hide completed', () => {
+    const now = new Date(2026, 10, 25, 12).getTime();
+    const a = task({ id: 'a', name: 'Alpha', dueDate: '2026-11-25' });
+    const b = task({ id: 'b', name: 'Beta', dueDate: '2026-11-25', completed: true, completedAt: now - 1000 });
+    const sub = { ...base, id: 's', taskId: 'a', name: 'buy milk', completed: false, order: 0 };
+    expect(tasksForList({ kind: 'search', query: 'milk' }, [a, b], [project({})], '2026-11-25', now, { subtasks: [sub] }).map((x) => x.id)).toEqual(['a']);
+    expect(tasksForList({ kind: 'smart', id: 'today' }, [a, b], [project({})], '2026-11-25', now, { showCompletedInToday: false }).map((x) => x.id)).toEqual(['a']);
+    expect(smartListMatches('calendar', a, '2026-11-25')).toBe(true);
+  });
+});
+
+describe('reorder', () => {
+  it('moves down after target, up before target', async () => {
+    const { moveId } = await import('@/ui/touch');
+    expect(moveId(['a', 'b', 'c'], 'a', 'b')).toEqual(['b', 'a', 'c']);
+    expect(moveId(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b']);
+    expect(moveId(['a', 'b', 'c'], 'a', 'c')).toEqual(['b', 'c', 'a']);
+    expect(moveId(['a', 'b'], 'a', 'a')).toEqual(['a', 'b']);
   });
 });
 

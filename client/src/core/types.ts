@@ -100,7 +100,8 @@ export type SmartListId =
   | 'medium'
   | 'low'
   | 'all'
-  | 'completed';
+  | 'completed'
+  | 'calendar';
 
 export interface Settings extends SyncMeta {
   pomodoroLength: number;
@@ -129,7 +130,10 @@ export interface Settings extends SyncMeta {
   showCompleted: boolean;
   dailyGoalHours: number;
   widgets: string[];
-  language: 'vi' | 'en';
+  /** Keep tasks completed today visible in the "Today" list. */
+  showCompletedInToday: boolean;
+  /** Due date given to new tasks created outside date lists. */
+  defaultDue: 'none' | 'today' | 'tomorrow';
 }
 
 export const SETTINGS_ID = 'settings';

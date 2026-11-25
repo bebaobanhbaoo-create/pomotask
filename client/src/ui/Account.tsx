@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Cloud, RefreshCw, User, MonitorSmartphone } from 'lucide-react';
 import { ApiError, setServerUrl, useAuth } from '@/data/api';
-import { changePassword, deleteAccount, deleteCloudData, signIn, signOut, signUp, syncNow, unsyncedChanges, updateProfile, useSync } from '@/data/sync';
+import { requestPasswordReset, changePassword, deleteAccount, deleteCloudData, signIn, signOut, signUp, syncNow, unsyncedChanges, updateProfile, useSync } from '@/data/sync';
 import { closeModal, openModal, toast } from '@/app/ui';
 import { syncForest } from '@/forest/forestStore';
 import { t, type Key } from '@/i18n';
@@ -26,6 +26,47 @@ export function LoginModal() {
   const [server, setServer] = useState(serverUrl);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState<'form' | 'sent' | null>(null);
+
+  const sendReset = async () => {
+    setErr('');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setErr(t('err_acct_format'));
+    setBusy(true);
+    try {
+      if (server !== serverUrl) await setServerUrl(server);
+      await requestPasswordReset(email.trim());
+      setForgot('sent');
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (forgot)
+    return (
+      <Modal title={t('reset_password')} onClose={closeModal} onBack={() => { setForgot(null); setErr(''); }}>
+        <div className="modal-body">
+          {forgot === 'sent' ? (
+            <p>{t('reset_sent')}</p>
+          ) : (
+            <>
+              <p className="small muted" style={{ marginTop: 0 }}>{t('reset_prompt')}</p>
+              <label className="field">
+                <span>{t('email')}</span>
+                <input className="input" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sendReset()} />
+              </label>
+              <div className="error" role="alert">{err}</div>
+              <button className="btn primary block" disabled={busy} onClick={sendReset}>{t('send')}</button>
+            </>
+          )}
+          <div style={{ textAlign: 'center', marginTop: 12 }}>
+            <button className="small" style={{ color: 'var(--accent)' }} onClick={() => { setForgot(null); setErr(''); }}>{t('back')}</button>
+          </div>
+        </div>
+      </Modal>
+    );
+
   const submit = async () => {
     setErr('');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setErr(t('err_acct_format'));
@@ -70,7 +111,12 @@ export function LoginModal() {
         <button className="btn primary block" disabled={busy} onClick={submit}>
           {mode === 'in' ? t('sign_in') : t('sign_up')}
         </button>
-        <div style={{ textAlign: 'center', marginTop: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
+          {mode === 'in' ? (
+            <button className="small muted" onClick={() => { setForgot('form'); setErr(''); }}>{t('forgot_password')}</button>
+          ) : (
+            <span />
+          )}
           <button className="small" style={{ color: 'var(--accent)' }} onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setErr(''); }}>
             {mode === 'in' ? t('sign_up') : t('sign_in')}
           </button>

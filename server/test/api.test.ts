@@ -7,9 +7,10 @@ import { createApp } from '../src/app.ts';
 
 let server: Server;
 let base = '';
+const outbox: { to: string; text: string }[] = [];
 
 before(async () => {
-  server = createServer(createApp({ db: openDb(':memory:'), secret: 'test-secret' }));
+  server = createServer(createApp({ db: openDb(':memory:'), secret: 'test-secret', sendMail: async (m) => void outbox.push(m), publicUrl: 'https://sync.test/' }));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -97,6 +98,49 @@ test('groups, messages and ranking', async () => {
   const rk = (await call('/ranking?range=30', { token: mem.token })).data;
   assert.equal(rk.top[0].name, 'lead');
   assert.equal(rk.me.rank, null); // manual time is excluded from rankings
+});
+
+test('password change signs out other sessions and returns a fresh token', async () => {
+  const a = (await call('/auth/register', { body: { email: 'pw@x.io', password: 'secret1' } })).data.token;
+  const b = (await call('/auth/login', { body: { email: 'pw@x.io', password: 'secret1' } })).data.token;
+  const r = await call('/auth/password', { body: { oldPassword: 'secret1', newPassword: 'secret2' }, token: a });
+  assert.equal(r.status, 200);
+  assert.equal((await call('/account', { token: b })).status, 401); // other device
+  assert.equal((await call('/account', { token: r.data.token })).status, 200); // this device, new token
+});
+
+test('forgot / reset password flow', async () => {
+  await call('/auth/register', { body: { email: 'reset@x.io', password: 'secret1' } });
+  const old = (await call('/auth/login', { body: { email: 'reset@x.io', password: 'secret1' } })).data.token;
+  // Unknown email: same answer, no mail.
+  assert.equal((await call('/auth/forgot', { body: { email: 'nobody@x.io' } })).status, 200);
+  assert.equal(outbox.length, 0);
+  assert.equal((await call('/auth/forgot', { body: { email: 'reset@x.io' } })).status, 200);
+  assert.equal(outbox.length, 1);
+  const link = /https:\/\/sync\.test\/reset\?token=(\S+)/.exec(outbox[0].text);
+  assert.ok(link, 'mail contains link');
+  const token = decodeURIComponent(link![1]);
+  const page = await fetch(`${base}/reset?token=${encodeURIComponent(token)}`);
+  assert.match(page.headers.get('content-type') ?? '', /text\/html/);
+  assert.match(await page.text(), /Đặt lại mật khẩu/);
+  assert.equal((await call('/auth/reset', { body: { token: 'bogus', password: 'newpass1' } })).data.error, 'err_reset_token');
+  assert.equal((await call('/auth/reset', { body: { token, password: 'newpass1' } })).status, 200);
+  assert.equal((await call('/auth/reset', { body: { token, password: 'again11' } })).status, 400); // single use
+  assert.equal((await call('/account', { token: old })).status, 401);
+  assert.equal((await call('/auth/login', { body: { email: 'reset@x.io', password: 'newpass1' } })).status, 200);
+  // Rate limit: at most 3 mails per hour.
+  for (let i = 0; i < 5; i++) await call('/auth/forgot', { body: { email: 'reset@x.io' } });
+  assert.equal(outbox.length, 3);
+});
+
+test('forest ranking by collected sunlight', async () => {
+  const a = (await call('/auth/register', { body: { email: 'sun1@x.io', password: 'secret1' } })).data.token;
+  const b = (await call('/auth/register', { body: { email: 'sun2@x.io', password: 'secret1' } })).data.token;
+  await call('/forest', { method: 'PUT', token: a, body: { updatedAt: 1, state: { collected: 120 } } });
+  await call('/forest', { method: 'PUT', token: b, body: { updatedAt: 1, state: { collected: 300 } } });
+  const r = (await call('/ranking/forest', { token: a })).data;
+  assert.deepEqual(r.top.map((x: any) => [x.name, x.grams]), [['sun2', 300], ['sun1', 120]]);
+  assert.deepEqual(r.me, { rank: 2, grams: 120 });
 });
 
 test('account deletion removes data', async () => {

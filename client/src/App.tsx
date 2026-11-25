@@ -6,9 +6,10 @@ import { useSync } from '@/data/sync';
 import { THEMES } from '@/data/defaults';
 import { openModal, useIsMobile, useMedia, useUI, type MobileTab } from '@/app/ui';
 import { markNotificationsRead, useNotifications } from '@/app/notifications';
-import { setLanguage, t, useT } from '@/i18n';
+import { t, useT } from '@/i18n';
 import { Sidebar } from '@/ui/Sidebar';
 import { MainList } from '@/ui/MainList';
+import { CalendarView } from '@/ui/CalendarView';
 import { TaskDetail } from '@/ui/TaskDetail';
 import { MiniTimer, TimerScreen } from '@/ui/TimerScreen';
 import { SettingsModal } from '@/ui/Settings';
@@ -25,9 +26,8 @@ function useAppearance() {
     const root = document.documentElement;
     root.dataset.dark = String(dark);
     root.style.setProperty('--accent', THEMES.find((x) => x.id === st.theme)?.color ?? THEMES[0].color);
-    root.lang = st.language;
-    setLanguage(st.language);
-  }, [dark, st.theme, st.language]);
+    root.lang = 'vi';
+  }, [dark, st.theme]);
 }
 
 function Header() {
@@ -148,6 +148,7 @@ export default function App() {
   const timerOpen = useUI((s) => s.timerOpen);
   const drawer = useUI((s) => s.drawerOpen);
   const mobileTab = useUI((s) => s.mobileTab);
+  const isCalendar = useUI((s) => s.list.kind === 'smart' && s.list.id === 'calendar');
   if (!ready) return null;
 
   let main: React.ReactNode;
@@ -156,7 +157,11 @@ export default function App() {
   else
     main = (
       <div className="main">
-        <MainList onMenu={mobile ? () => useUI.setState({ drawerOpen: true }) : undefined} />
+        {isCalendar ? (
+          <CalendarView onMenu={mobile ? () => useUI.setState({ drawerOpen: true }) : undefined} />
+        ) : (
+          <MainList onMenu={mobile ? () => useUI.setState({ drawerOpen: true }) : undefined} />
+        )}
         {!timerOpen && <MiniTimer />}
       </div>
     );

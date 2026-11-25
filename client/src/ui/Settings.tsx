@@ -91,14 +91,21 @@ function General() {
   const st = useSettings();
   return (
     <div>
-      <Row label={t('language')}>
-        <Segmented value={st.language} options={[{ value: 'vi', label: 'Tiếng Việt' }, { value: 'en', label: 'English' }]} onChange={(v) => void updateSettings({ language: v })} />
-      </Row>
       <Row label={t('play_complete_sound')}>
         <Switch on={st.playCompleteSound} onChange={(v) => void updateSettings({ playCompleteSound: v })} label={t('play_complete_sound')} />
       </Row>
       <Row label={t('new_task_on_top')}>
         <Switch on={st.newTaskOnTop} onChange={(v) => void updateSettings({ newTaskOnTop: v })} label={t('new_task_on_top')} />
+      </Row>
+      <Row label={t('show_completed_in_today')}>
+        <Switch on={st.showCompletedInToday} onChange={(v) => void updateSettings({ showCompletedInToday: v })} label={t('show_completed_in_today')} />
+      </Row>
+      <Row label={t('default_due')}>
+        <select className="select" value={st.defaultDue} onChange={(e) => void updateSettings({ defaultDue: e.target.value as 'none' | 'today' | 'tomorrow' })}>
+          <option value="none">{t('none')}</option>
+          <option value="today">{t('today')}</option>
+          <option value="tomorrow">{t('tomorrow')}</option>
+        </select>
       </Row>
       <div className="set-title">{t('feature_toggles')}</div>
       <Row label={t('ranking')}>
@@ -185,7 +192,7 @@ const ALARM_NAMES: Record<string, [string, string]> = {
   digital: ['Kỹ thuật số', 'Digital'], fanfare: ['Kèn chiến thắng', 'Fanfare'], piano: ['Dương cầm', 'Piano'], harp: ['Đàn hạc', 'Harp'], victory: ['Khải hoàn', 'Triumph'],
   whistle: ['Còi', 'Whistle'], cuckoo: ['Cúc cu', 'Cuckoo'], bicycle: ['Chuông xe đạp', 'Bicycle Bell'], school: ['Chuông trường', 'School Bell'], windup: ['Lên dây cót', 'Wind Up'], ringtone: ['Nhạc chuông', 'Ring Tone'],
 };
-export const alarmName = (id: string) => ALARM_NAMES[id]?.[useData.getState().settings.settings?.language === 'vi' ? 0 : 1] ?? id;
+export const alarmName = (id: string) => ALARM_NAMES[id]?.[0] ?? id;
 
 function ProjectsSettings() {
   const st = useSettings();

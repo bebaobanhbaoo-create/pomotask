@@ -50,14 +50,7 @@ export function defaultSettings(): Settings {
     showCompleted: true,
     dailyGoalHours: 3,
     widgets: [...WIDGETS],
-    language: navigatorLanguage(),
+    showCompletedInToday: true,
+    defaultDue: 'none',
   };
-}
-
-function navigatorLanguage(): 'vi' | 'en' {
-  try {
-    return typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('vi') ? 'vi' : 'en';
-  } catch {
-    return 'en';
-  }
 }

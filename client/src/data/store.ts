@@ -161,12 +161,25 @@ export async function clearLocal() {
   await ensureDefaults();
 }
 
+const DEFAULTS = defaultSettings();
+const merged = new WeakMap<Settings, Settings>();
+/** Stored settings filled with defaults for fields added in later versions. */
+function withDefaults(s: Settings | undefined): Settings {
+  if (!s) return DEFAULTS;
+  let m = merged.get(s);
+  if (!m) {
+    m = { ...DEFAULTS, ...s };
+    merged.set(s, m);
+  }
+  return m;
+}
+
 export function settings(): Settings {
-  return useData.getState().settings[SETTINGS_ID] ?? defaultSettings();
+  return withDefaults(useData.getState().settings[SETTINGS_ID]);
 }
 
 export function useSettings(): Settings {
-  return useData((s) => s.settings[SETTINGS_ID]) ?? defaultSettings();
+  return withDefaults(useData((s) => s.settings[SETTINGS_ID]));
 }
 
 export async function updateSettings(changes: Partial<Settings>) {

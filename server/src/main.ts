@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openDb } from './db.ts';
 import { createApp } from './app.ts';
+import { createMailer } from './mail.ts';
 
 const dataDir = process.env.DATA_DIR ?? join(import.meta.dirname, '..', 'data');
 mkdirSync(dataDir, { recursive: true });
@@ -20,6 +21,6 @@ const db = openDb(join(dataDir, 'pomotask.db'));
 const port = Number(process.env.PORT ?? 8787);
 const host = process.env.HOST ?? '0.0.0.0';
 
-createServer(createApp({ db, secret })).listen(port, host, () => {
+createServer(createApp({ db, secret, sendMail: createMailer(), publicUrl: process.env.PUBLIC_URL })).listen(port, host, () => {
   console.log(`Pomotask sync server listening on http://${host}:${port}`);
 });

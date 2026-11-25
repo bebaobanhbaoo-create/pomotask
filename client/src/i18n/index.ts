@@ -1,23 +1,17 @@
-import { useSettings } from '@/data/store';
+/**
+ * UI strings. The app ships in Vietnamese only; `en.ts` defines the key set
+ * (and serves as fallback for any key missing from `vi.ts`).
+ */
 import { en, type Key } from './en';
 import { vi } from './vi';
 
-const dicts = { en, vi };
-let current: 'en' | 'vi' = 'en';
-
-export function setLanguage(l: 'en' | 'vi') {
-  current = l;
-}
-
 export function t(key: Key, ...args: (string | number)[]): string {
-  const s = dicts[current][key] ?? en[key] ?? key;
+  const s = vi[key] ?? en[key] ?? key;
   return args.length ? s.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)] ?? '')) : s;
 }
 
-/** Re-render on language change. */
+/** Kept as a hook so components read the same way as before. */
 export function useT() {
-  const lang = useSettings().language;
-  current = lang;
   return t;
 }
 
