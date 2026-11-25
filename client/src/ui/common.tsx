@@ -118,12 +118,15 @@ export function PromptHost() {
 }
 
 /** Popover positioned near an anchor rect (or a point), clamped into the viewport. */
+const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
+
 export function Popover({ anchor, onClose, children, align = 'left' }: { anchor: DOMRect | { x: number; y: number }; onClose: () => void; children: ReactNode; align?: 'left' | 'right' }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: -9999, top: -9999 });
+  const sheet = isPhone();
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || sheet) return;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const isRect = 'width' in anchor;
@@ -132,7 +135,7 @@ export function Popover({ anchor, onClose, children, align = 'left' }: { anchor:
     if (top + h > window.innerHeight - 8) top = Math.max(8, (isRect ? anchor.top - h - 4 : anchor.y - h));
     left = Math.min(Math.max(8, left), window.innerWidth - w - 8);
     setPos({ left, top });
-  }, [anchor, align]);
+  }, [anchor, align, sheet]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -140,8 +143,8 @@ export function Popover({ anchor, onClose, children, align = 'left' }: { anchor:
   }, [onClose]);
   return createPortal(
     <>
-      <div className="overlay" onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
-      <div className="popover" ref={ref} style={pos} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={'overlay' + (sheet ? ' sheet-scrim' : '')} onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
+      <div className={'popover' + (sheet ? ' sheet' : '')} ref={ref} style={sheet ? undefined : pos} onMouseDown={(e) => e.stopPropagation()} role="dialog">
         {children}
       </div>
     </>,

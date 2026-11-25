@@ -36,6 +36,8 @@ const NOISE_NAMES: Record<'vi' | 'en', Record<string, string>> = {
 export const noiseName = (id: string) => NOISE_NAMES.vi[id] ?? id;
 
 export function phaseLabel(s: M.TimerState): string {
+  if (s.phase === 'workDone') return t('pomo_done_title');
+  if (s.phase !== 'idle' && !s.running) return t('paused');
   if (s.phase === 'shortBreak') return t('short_break');
   if (s.phase === 'longBreak') return t('long_break');
   if (s.phase === 'work') return t('focusing');
@@ -188,6 +190,7 @@ export function TimerScreen() {
             {t('white_noise')}
           </button>
         </div>
+        <TodaySummary />
       </div>
       {widgetsOpen && <Widgets />}
 
@@ -241,6 +244,16 @@ export function TimerScreen() {
       )}
     </div>
   );
+}
+
+/** Today's focus at a glance (the widgets column is hidden on phones). */
+function TodaySummary() {
+  const pomosMap = useData((s) => s.pomodoros);
+  const today = todayKey();
+  const list = Object.values(pomosMap).filter((p) => !p.deleted && dayKey(p.end) === today);
+  const secs = list.reduce((a, p) => a + p.duration, 0);
+  const count = list.filter((p) => p.kind === 'countdown').length;
+  return <div className="today-summary">{t('today_summary', formatDuration(secs), count)}</div>;
 }
 
 function TaskPicker({ onPick }: { onPick: (id: string | null) => void }) {

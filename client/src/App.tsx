@@ -151,7 +151,12 @@ export default function App() {
   const drawer = useUI((s) => s.drawerOpen);
   const mobileTab = useUI((s) => s.mobileTab);
   const isCalendar = useUI((s) => s.list.kind === 'smart' && s.list.id === 'calendar');
-  if (!ready) return null;
+  if (!ready)
+    return (
+      <div className="splash">
+        <img src="./icon.svg" alt="" />
+      </div>
+    );
 
   let main: React.ReactNode;
   if (mobile && mobileTab === 'report') main = <div className="main" style={{ overflowY: 'auto' }}><ReportScreen embedded /></div>;
@@ -169,13 +174,14 @@ export default function App() {
     );
 
   return (
-    <div className="app">
+    <div className={'app' + (mobile && mobileTab === 'tasks' ? ' no-header' : '')}>
       {mobile ? (
-        <header className="header">
-          <span style={{ fontWeight: 600 }}>{t('app_name')}</span>
-          <span className="spacer" />
-          <button className="icon-btn" aria-label={t('settings')} onClick={() => openModal('settings', 'timer')}><SettingsIcon size={19} /></button>
-        </header>
+        // On the task list, the list title itself is the title bar (see .main-title).
+        mobileTab !== 'tasks' && (
+          <header className="header mobile-title">
+            <span>{mobileTab === 'report' ? t('report') : t('me_tab')}</span>
+          </header>
+        )
       ) : (
         <Header />
       )}

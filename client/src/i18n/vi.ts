@@ -109,6 +109,10 @@ export const vi: Dict = {
   folder_empty: 'Kéo dự án vào đây hoặc sửa dự án để thêm',
 
   add_task_placeholder: 'Thêm nhiệm vụ vào "{0}", nhấn Enter để lưu',
+  paused: 'Đang tạm dừng',
+  today_summary: 'Hôm nay: {0} · {1} Pomodoro',
+  add_task_short: 'Thêm nhiệm vụ vào "{0}"',
+  est_line: 'Ước tính {0} · Đã tập trung {1}',
   show_completed: 'Hiện nhiệm vụ đã hoàn thành',
   hide_completed: 'Ẩn nhiệm vụ đã hoàn thành',
   mark_complete: 'Đánh dấu hoàn thành',

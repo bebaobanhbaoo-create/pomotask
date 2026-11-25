@@ -110,6 +110,10 @@ export const en = {
 
   // tasks
   add_task_placeholder: 'Add a task to "{0}", press Enter to save',
+  paused: 'Paused',
+  today_summary: 'Today: {0} · {1} pomodoros',
+  add_task_short: 'Add a task to "{0}"',
+  est_line: 'Estimated {0} · Focused {1}',
   show_completed: 'Show Completed Tasks',
   hide_completed: 'Hide Completed Tasks',
   mark_complete: 'Mark as Completed',

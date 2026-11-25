@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Bell, CalendarDays, Check, ChevronRight, Flag, FolderOpen, Minus, Play, Plus, Repeat, Timer, Trash2, X, PanelRightClose, Sun, Tag as TagIcon } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Flag, FolderOpen, Minus, Play, Plus, Repeat, Timer, Trash2, X, PanelRightClose, Sun, Tag as TagIcon } from 'lucide-react';
+import { listTitle } from './Sidebar';
 import type { Priority, RepeatRule, RepeatUnit, Task } from '@/core/types';
 import { dayKey, formatDuration, today as todayKey } from '@/core/dates';
 import { describeRepeat, nextOccurrence } from '@/core/repeat';
@@ -10,7 +11,7 @@ import { selectTask } from '@/app/ui';
 import { startFocus } from '@/timer/timerStore';
 import { useUI } from '@/app/ui';
 import { t, weekdayShort, weekdayMid } from '@/i18n';
-import { Calendar, MenuItem, Popover, Tomatoes, confirm, formatDateTime, formatDay, usePopover } from './common';
+import { Calendar, MenuItem, Popover, confirm, formatDateTime, formatDay, usePopover } from './common';
 import { projectName } from './dialogs';
 import { PRIORITY_COLORS, askDeleteTask } from './TaskMenu';
 
@@ -40,6 +41,28 @@ function DetailInner({ task }: { task: Task }) {
 
   useEffect(() => setName(task.name), [task.name]);
   useEffect(() => setNote(task.note), [task.note]);
+  // Auto-grow the title so long names wrap instead of being cut off.
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [name]);
+  // Phones: swipe right from the left edge to go back.
+  const edge = useRef<{ x: number; y: number } | null>(null);
+  const swipeBack = {
+    onTouchStart: (e: React.TouchEvent) => {
+      const p = e.touches[0];
+      edge.current = p.clientX < 28 ? { x: p.clientX, y: p.clientY } : null;
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const s = edge.current;
+      const p = e.changedTouches[0];
+      if (s && p.clientX - s.x > 80 && Math.abs(p.clientY - s.y) < 60) close();
+      edge.current = null;
+    },
+  };
 
   const subs = Object.values(subsMap).filter((x) => !x.deleted && x.taskId === task.id).sort((a, b) => a.order - b.order);
   const pomos = Object.values(pomosMap).filter((p) => !p.deleted && p.taskId === task.id);
@@ -58,7 +81,16 @@ function DetailInner({ task }: { task: Task }) {
   };
 
   return (
-    <aside className="detail" aria-label="task detail">
+    <aside className="detail" aria-label="task detail" {...swipeBack}>
+      <div className="detail-nav">
+        <button className="back-btn" onClick={close} aria-label={t('back')}>
+          <ChevronLeft size={22} />
+          <span>{listTitle(useUI.getState().list)}</span>
+        </button>
+        <button className="icon-btn" onClick={() => void askDeleteTask(task)} aria-label={t('delete_task')}>
+          <Trash2 size={19} />
+        </button>
+      </div>
       <div className="detail-head">
         <button className={`check p${task.priority}` + (task.completed ? ' on' : '')} style={{ marginTop: 3 }} onClick={() => void (task.completed ? uncompleteTask(task.id) : completeTaskFx(task.id))} aria-label={t('mark_complete')}>
           {task.completed && <Check size={12} strokeWidth={3} />}
@@ -68,7 +100,7 @@ function DetailInner({ task }: { task: Task }) {
             <Play size={12} fill="currentColor" />
           </button>
         )}
-        <textarea className="title" rows={1} value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }} />
+        <textarea ref={titleRef} className="title" rows={1} value={name} enterKeyHint="done" onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }} />
         <button className="icon-btn" style={{ width: 28, height: 28 }} onClick={pri.open} aria-label={t('priority')} title={t('priority')}>
           <Flag size={16} color={PRIORITY_COLORS[task.priority]} fill={task.priority ? PRIORITY_COLORS[task.priority] : 'none'} />
         </button>
@@ -87,16 +119,20 @@ function DetailInner({ task }: { task: Task }) {
       <div className="detail-scroll">
         <div className="detail-row" style={{ cursor: 'default' }}>
           <Timer size={17} />
-          <span className="k">{t('pomodoro')}</span>
-          <span className="v" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Tomatoes done={actual} est={task.estimatedPomodoros} max={4} />
-            <span className="muted small">{actual}/{task.estimatedPomodoros}</span>
-            <button className="icon-btn" style={{ width: 22, height: 22 }} onClick={() => set({ estimatedPomodoros: Math.max(0, task.estimatedPomodoros - 1) })} aria-label="-1"><Minus size={13} /></button>
-            <button className="icon-btn" style={{ width: 22, height: 22 }} onClick={() => set({ estimatedPomodoros: task.estimatedPomodoros + 1 })} aria-label="+1"><Plus size={13} /></button>
+          <span className="k">
+            {t('pomodoro')}
+            <small className="muted">{t('est_line', formatDuration(task.estimatedPomodoros * len * 60), formatDuration(spentSec))}</small>
           </span>
-        </div>
-        <div className="small muted" style={{ textAlign: 'right', marginTop: -6, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
-          = {formatDuration(task.estimatedPomodoros * len * 60)} · {t('focus_time')}: {formatDuration(spentSec)}
+          <span className="v" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className="pomo-count" title={t('estimated_pomodoros')}>
+              <i className="tomato" /> {actual}
+              <span className="muted">/ {task.estimatedPomodoros}</span>
+            </span>
+            <span className="stepper">
+              <button onClick={() => set({ estimatedPomodoros: Math.max(0, task.estimatedPomodoros - 1) })} aria-label="-1" disabled={!task.estimatedPomodoros}><Minus size={13} /></button>
+              <button onClick={() => set({ estimatedPomodoros: task.estimatedPomodoros + 1 })} aria-label="+1"><Plus size={13} /></button>
+            </span>
+          </span>
         </div>
         <div className="detail-row" onClick={due.open}>
           <CalendarDays size={17} />

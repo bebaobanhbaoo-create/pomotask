@@ -1,18 +1,18 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react';
-import { ArrowUpDown, Bell, Check, ChevronDown, ChevronUp, ClipboardList, FileText, Inbox, ListChecks, Menu, Play, Plus, Repeat, Sun, Calendar as CalIcon } from 'lucide-react';
+import { ArrowUpDown, Bell, Check, ChevronDown, ChevronUp, ClipboardList, FileText, Inbox, ListChecks, Menu, Play, Plus, Repeat, Sun, Trash2, Calendar as CalIcon } from 'lucide-react';
 import { listStats, sortTasks, tasksForList, defaultsForNewTask } from '@/core/lists';
 import { dayKey, formatDuration, today as todayKey } from '@/core/dates';
 import type { ID, Pomodoro, Project, SortMode, Task } from '@/core/types';
 import { useData, useSettings, updateSettings } from '@/data/store';
 import { createTask, defaultProject, reorder, uncompleteTask } from '@/data/actions';
 import { completeTaskFx } from '@/app/effects';
-import { selectTask, useUI } from '@/app/ui';
+import { selectTask, useIsMobile, useUI } from '@/app/ui';
 import { useTimer } from '@/timer/timerStore';
 import { t } from '@/i18n';
 import { Calendar, MenuItem, Popover, Tomatoes, formatDay, usePopover } from './common';
 import { listTitle } from './Sidebar';
 import { projectName } from './dialogs';
-import { TaskMenu, openTimerFor } from './TaskMenu';
+import { TaskMenu, askDeleteTask, openTimerFor } from './TaskMenu';
 import { moveId, useTouchActions } from './touch';
 
 function Stat({ value, label, time }: { value: number; label: string; time?: boolean }) {
@@ -236,9 +236,22 @@ function TaskRow({ task, actual, showProject, dnd }: { task: Task; actual: numbe
   const subDone = subList.filter((x) => x.completed).length;
   const tags = task.tagIds.map((id) => tagsMap[id]).filter((x) => x && !x.deleted);
   const overdue = !task.completed && task.dueDate !== null && task.dueDate < today;
-  const touch = useTouchActions({ taskId: task.completed ? undefined : task.id, label: task.name, onMenu: (x, y) => menu.openAt(x, y) });
+  const touch = useTouchActions({
+    taskId: task.completed ? undefined : task.id,
+    label: task.name,
+    onMenu: (x, y) => menu.openAt(x, y),
+    onSwipeRight: () => void (task.completed ? uncompleteTask(task.id) : completeTaskFx(task.id)),
+    onSwipeLeft: () => void askDeleteTask(task),
+  });
 
   return (
+    <div className="swipe-wrap">
+    <div className="swipe-bg right">
+      <Check size={18} /> {task.completed ? t('mark_uncomplete') : t('mark_complete')}
+    </div>
+    <div className="swipe-bg left">
+      {t('delete')} <Trash2 size={18} />
+    </div>
     <div
       className={'task-row' + (selected ? ' selected' : '') + (task.completed ? ' done' : '') + (dnd.dragging ? ' dragging' : '') + (dnd.over ? ' drop-before' : '')}
       data-drop={task.completed ? undefined : `task:${task.id}`}
@@ -312,6 +325,7 @@ function TaskRow({ task, actual, showProject, dnd }: { task: Task; actual: numbe
         </Popover>
       )}
     </div>
+    </div>
   );
 }
 
@@ -326,6 +340,7 @@ function AddTask() {
   const datePop = usePopover();
   const projPop = usePopover();
   const input = useRef<HTMLInputElement>(null);
+  const mobile = useIsMobile();
   const today = todayKey();
   const defaults = defaultsForNewTask(list, today, useSettings().defaultDue);
   const targetProject: Project | undefined = proj ? projectsMap[proj] : list.kind === 'project' ? projectsMap[list.id] : defaultProject();
@@ -350,7 +365,8 @@ function AddTask() {
       <input
         ref={input}
         value={name}
-        placeholder={t('add_task_placeholder', projectName(targetProject))}
+        placeholder={t(mobile ? 'add_task_short' : 'add_task_placeholder', projectName(targetProject))}
+        enterKeyHint="done"
         onChange={(e) => setName(e.target.value)}
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}

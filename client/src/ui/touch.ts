@@ -55,8 +55,36 @@ function setHighlight(el: Element | null) {
   highlighted?.classList.add('touch-over');
 }
 
-export function useTouchActions(opts: { taskId?: string; label?: string; onMenu: (x: number, y: number) => void }) {
-  const st = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; armed: boolean; dragging: boolean; fired: boolean } | null>(null);
+const SWIPE_TRIGGER = 90;
+
+interface TouchState {
+  timer?: ReturnType<typeof setTimeout>;
+  x: number;
+  y: number;
+  armed: boolean;
+  dragging: boolean;
+  fired: boolean;
+  swipeEl?: HTMLElement;
+  dx?: number;
+}
+
+export function useTouchActions(opts: {
+  taskId?: string;
+  label?: string;
+  onMenu: (x: number, y: number) => void;
+  /** Quick horizontal swipe (phones): right = complete, left = delete. */
+  onSwipeRight?: () => void;
+  onSwipeLeft?: () => void;
+}) {
+  const st = useRef<TouchState | null>(null);
+
+  const endSwipe = (s: TouchState) => {
+    const el = s.swipeEl!;
+    el.classList.remove('swiping');
+    el.style.transform = '';
+    const wrap = el.parentElement;
+    setTimeout(() => wrap?.removeAttribute('data-dir'), 180);
+  };
 
   const cleanup = () => {
     const s = st.current;
@@ -89,8 +117,23 @@ export function useTouchActions(opts: { taskId?: string; label?: string; onMenu:
     onPointerMove(e: RPointerEvent) {
       const s = st.current;
       if (!s || e.pointerType !== 'touch') return;
-      const moved = Math.hypot(e.clientX - s.x, e.clientY - s.y) > SLOP;
+      const dx = e.clientX - s.x;
+      const dy = e.clientY - s.y;
+      const moved = Math.hypot(dx, dy) > SLOP;
       if (!s.armed) {
+        const canSwipe = opts.onSwipeLeft || opts.onSwipeRight;
+        if (!s.swipeEl && canSwipe && Math.abs(dx) > 12 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+          clearTimeout(s.timer);
+          s.swipeEl = e.currentTarget as HTMLElement;
+          s.swipeEl.classList.add('swiping');
+        }
+        if (s.swipeEl) {
+          const allowed = (dx > 0 && opts.onSwipeRight) || (dx < 0 && opts.onSwipeLeft) ? dx : dx / 6;
+          s.dx = dx;
+          s.swipeEl.style.transform = `translateX(${allowed}px)`;
+          s.swipeEl.parentElement?.setAttribute('data-dir', dx > 0 ? 'right' : 'left');
+          return;
+        }
         if (moved) {
           clearTimeout(s.timer);
           st.current = null; // it's a scroll
@@ -114,6 +157,21 @@ export function useTouchActions(opts: { taskId?: string; label?: string; onMenu:
     onPointerUp(e: RPointerEvent) {
       const s = st.current;
       if (!s || e.pointerType !== 'touch') return;
+      if (s.swipeEl) {
+        const dx = s.dx ?? 0;
+        endSwipe(s);
+        if (dx > SWIPE_TRIGGER && opts.onSwipeRight) {
+          void haptic();
+          opts.onSwipeRight();
+        } else if (dx < -SWIPE_TRIGGER && opts.onSwipeLeft) {
+          void haptic();
+          opts.onSwipeLeft();
+        }
+        // Swallow the click that follows the swipe.
+        st.current = { ...s, fired: true, timer: undefined };
+        setTimeout(() => (st.current = null), 400);
+        return;
+      }
       const target = highlighted?.getAttribute('data-drop');
       if (s.armed && s.dragging && target && opts.taskId) void dropTaskOn(opts.taskId, target);
       else if (s.armed && !s.dragging) opts.onMenu(s.x, s.y);
@@ -123,6 +181,7 @@ export function useTouchActions(opts: { taskId?: string; label?: string; onMenu:
       setTimeout(() => (st.current = null), 400);
     },
     onPointerCancel() {
+      if (st.current?.swipeEl) endSwipe(st.current);
       cleanup();
       st.current = null;
     },
