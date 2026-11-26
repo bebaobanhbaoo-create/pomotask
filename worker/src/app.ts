@@ -1,11 +1,11 @@
 /**
  * Pomotask API on Cloudflare Workers + D1. Mounted under /api by index.ts.
  * Same protocol as the original Node server: offline-first sync with
- * field-level last-writer-wins merge, account, forest, ranking, groups,
+ * field-level last-writer-wins merge, account, pets, ranking, groups,
  * password reset, timer sharing and web push scheduling.
  */
 import { isNewer, mergeRecords, type Versioned } from '../../client/src/core/merge';
-import { mergeForest, normalizeForest, type ForestState } from '../../client/src/core/forest';
+import { collection, mergePet, type PetState } from '../../client/src/core/pet/engine';
 import { hashPassword, randomBytes, b64url, sha256Hex, signToken, uuid, verifyPassword, verifyToken } from './crypto';
 import type { VapidKeys } from './push';
 import { resetEmail, resetPage, sendMail } from './mail';
@@ -193,7 +193,7 @@ route('DELETE', '/account', async ({ env, uid }) => {
 
 route('DELETE', '/account/data', async ({ env, uid }) => {
   const id = await uid();
-  await env.DB.batch([q(env, 'DELETE FROM records WHERE user_id = ?', id), q(env, 'DELETE FROM forest WHERE user_id = ?', id), q(env, 'DELETE FROM timers WHERE user_id = ?', id)]);
+  await env.DB.batch([q(env, 'DELETE FROM records WHERE user_id = ?', id), q(env, 'DELETE FROM pets WHERE user_id = ?', id), q(env, 'DELETE FROM timers WHERE user_id = ?', id)]);
   return { ok: true };
 });
 
@@ -246,25 +246,29 @@ route('POST', '/sync', async ({ body, env, uid }) => {
   return { cursor, changes: out };
 });
 
-// ---------------- forest (merged, never loses sunlight) ----------------
+// ---------------- pets (event log, merged so nothing is lost or doubled) ----------------
 
-route('GET', '/forest', async ({ env, uid }) => {
-  const row = await one<{ data: string; updated_at: number }>(env, 'SELECT data, updated_at FROM forest WHERE user_id = ?', await uid());
-  return row ? { updatedAt: row.updated_at, state: normalizeForest(JSON.parse(row.data)) } : { updatedAt: 0, state: null };
+const MAX_PET_EVENTS = 20000;
+
+route('GET', '/pet', async ({ env, uid }) => {
+  const row = await one<{ data: string; updated_at: number }>(env, 'SELECT data, updated_at FROM pets WHERE user_id = ?', await uid());
+  return row ? { updatedAt: row.updated_at, state: JSON.parse(row.data) as PetState } : { updatedAt: 0, state: null };
 });
 
-route('PUT', '/forest', async ({ body, env, uid }) => {
+route('PUT', '/pet', async ({ body, env, uid }) => {
   const id = await uid();
-  if (typeof body.state !== 'object' || !body.state) throw new HttpError(400, 'bad_forest');
-  const row = await one<{ data: string }>(env, 'SELECT data FROM forest WHERE user_id = ?', id);
-  const merged = row ? mergeForest(JSON.parse(row.data) as ForestState, body.state as ForestState) : normalizeForest(body.state as ForestState);
+  const sent = body.state as PetState | undefined;
+  if (!sent || typeof sent !== 'object' || !Array.isArray(sent.events)) throw new HttpError(400, 'bad_pet');
+  if (sent.events.length > MAX_PET_EVENTS) throw new HttpError(400, 'too_many_events');
+  const row = await one<{ data: string }>(env, 'SELECT data FROM pets WHERE user_id = ?', id);
+  const merged = mergePet(row ? (JSON.parse(row.data) as PetState) : null, sent);
   const now = Date.now();
   await run(
     env,
-    'INSERT INTO forest (user_id, updated_at, collected, data) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated_at = excluded.updated_at, collected = excluded.collected, data = excluded.data',
+    'INSERT INTO pets (user_id, updated_at, cards, data) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated_at = excluded.updated_at, cards = excluded.cards, data = excluded.data',
     id,
     now,
-    merged.collected,
+    collection(merged, now).distinct,
     JSON.stringify(merged),
   );
   return { updatedAt: now, state: merged };
@@ -351,16 +355,16 @@ route('GET', '/ranking', async ({ url, env, uid }) => {
   return { top, me: idx >= 0 ? { rank: idx + 1, seconds: list[idx].seconds } : { rank: null, seconds: 0 } };
 });
 
-route('GET', '/ranking/forest', async ({ env, uid }) => {
+route('GET', '/ranking/pet', async ({ env, uid }) => {
   const me = await uid();
-  const list = await all<{ user_id: string; collected: number }>(env, 'SELECT user_id, collected FROM forest WHERE collected > 0 ORDER BY collected DESC');
+  const list = await all<{ user_id: string; cards: number }>(env, 'SELECT user_id, cards FROM pets WHERE cards > 0 ORDER BY cards DESC');
   const idx = list.findIndex((r) => r.user_id === me);
   const top = [];
   for (const [i, r] of list.slice(0, 100).entries()) {
     const u = await userById(env, r.user_id);
-    top.push({ rank: i + 1, name: u ? publicUser(u).name : '?', avatar: u?.avatar ?? null, grams: r.collected, me: r.user_id === me });
+    top.push({ rank: i + 1, name: u ? publicUser(u).name : '?', avatar: u?.avatar ?? null, cards: r.cards, me: r.user_id === me });
   }
-  return { top, me: idx >= 0 ? { rank: idx + 1, grams: list[idx].collected } : { rank: null, grams: 0 } };
+  return { top, me: idx >= 0 ? { rank: idx + 1, cards: list[idx].cards } : { rank: null, cards: 0 } };
 });
 
 // ---------------- groups ----------------

@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, HelpCircle, LogOut, Plus, RefreshCw, Search, Send, Sun, User, UserMinus, Users, X, Reply, Crown } from 'lucide-react';
+import { Copy, HelpCircle, LogOut, Plus, RefreshCw, Search, Send, User, UserMinus, Users, X, Reply, Crown } from 'lucide-react';
 import { api, useAuth } from '@/data/api';
 import { closeModal, openModal, toast } from '@/app/ui';
-import { collect, useForest } from '@/forest/forestStore';
-import { DAILY_COLLECT_CAP, dropStatus, nextRipeIn, treeStage, type SunDrop } from '@/core/forest';
-import { dayKey, formatDuration } from '@/core/dates';
-import { t, type Key } from '@/i18n';
+import { formatDuration } from '@/core/dates';
+import { t } from '@/i18n';
 import { Modal, confirm, relativeTime } from './common';
 import { errText } from './Account';
 
@@ -79,130 +77,41 @@ export function RankingModal() {
   );
 }
 
-// ---------------- forest ----------------
+// ---------------- album ranking ----------------
 
-const SOURCE_LABEL: Record<SunDrop['source'], Key> = { login: 'act_login', streak: 'act_streak', task: 'act_task', pomodoro: 'act_pomodoro' };
+interface PetRankRow { rank: number; name: string; avatar: string | null; cards: number; me: boolean }
 
-function Tree({ stage }: { stage: number }) {
-  // A simple procedural sapling that grows with the stage (0–11).
-  const h = 30 + stage * 11;
-  const crown = 10 + stage * 6;
-  return (
-    <svg width={220} height={200} viewBox="0 0 220 200" aria-label={t('tree_stage', stage + 1)}>
-      <rect x={107} y={190 - h} width={6 + stage * 0.6} height={h} rx={3} fill="#7a5230" />
-      {stage >= 1 && <ellipse cx={110} cy={190 - h} rx={crown} ry={crown * 0.85} fill="#4f9a45" />}
-      {stage >= 4 && <ellipse cx={110 - crown * 0.6} cy={200 - h + crown * 0.2} rx={crown * 0.6} ry={crown * 0.5} fill="#5fae52" />}
-      {stage >= 4 && <ellipse cx={110 + crown * 0.6} cy={200 - h + crown * 0.25} rx={crown * 0.6} ry={crown * 0.5} fill="#468c3d" />}
-      {stage >= 8 && <ellipse cx={110} cy={185 - h - crown * 0.5} rx={crown * 0.55} ry={crown * 0.45} fill="#6cbf5c" />}
-      {stage === 0 && <path d="M110 160 q-14 -10 -18 -24 q14 4 18 20 q4 -16 18 -20 q-4 14 -18 24z" fill="#5fae52" />}
-    </svg>
-  );
-}
-
-interface ForestRankRow { rank: number; name: string; avatar: string | null; grams: number; me: boolean }
-
-function ForestRanking() {
+export function PetRanking() {
   const auth = useAuth((s) => s.auth);
-  const [data, setData] = useState<{ top: ForestRankRow[]; me: { rank: number | null; grams: number } } | null>(null);
+  const [data, setData] = useState<{ top: PetRankRow[]; me: { rank: number | null; cards: number } } | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
-    if (auth) api<{ top: ForestRankRow[]; me: { rank: number | null; grams: number } }>('/ranking/forest').then(setData, (e) => setErr(errText(e)));
+    if (auth) api<{ top: PetRankRow[]; me: { rank: number | null; cards: number } }>('/ranking/pet').then(setData, (e) => setErr(errText(e)));
   }, [auth]);
   if (!auth) return <NeedSignIn />;
   return (
-    <>
-      <p className="small muted" style={{ marginTop: 0 }}>{t('forest_ranking_tip')}</p>
-      {err && <div className="error">{err}</div>}
+    <div>
+      <p className="small muted" style={{ marginTop: 0 }}>{t('pet_ranking_tip')}</p>
+      {err && <p className="small err">{err}</p>}
       {data && (
         <>
-          <div className="rank-row me" style={{ padding: '0 8px', marginBottom: 8 }}>
-            <span className="n">{data.me.rank ?? '–'}</span>
-            <Avatar src={auth.avatar} />
-            <span style={{ flex: 1 }}>{t('rank_me')}</span>
-            <span>{data.me.rank ? `${data.me.grams}g` : t('rank_none')}</span>
+          <div className="rank-me">
+            <span>{data.me.rank ? `#${data.me.rank}` : t('rank_none')}</span>
+            <span>{t('cards_count', data.me.cards)}</span>
           </div>
-          {data.top.map((r) => (
-            <div key={r.rank} className={'rank-row' + (r.me ? ' me' : '')} style={{ padding: '0 8px' }}>
-              <span className={'n' + (r.rank <= 3 ? ` g${r.rank}` : '')}>{r.rank <= 3 ? <Crown size={16} /> : r.rank}</span>
-              <Avatar src={r.avatar} />
-              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
-              <span className="muted"><Sun size={12} style={{ verticalAlign: 'middle' }} /> {r.grams}g</span>
-            </div>
-          ))}
-          {!data.top.length && <div className="empty">{t('no_data')}</div>}
+          <div className="rank-list">
+            {data.top.map((r) => (
+              <div key={r.rank} className={'rank-row' + (r.me ? ' me' : '')}>
+                <span className="n">{r.rank}</span>
+                <Avatar src={r.avatar} size={28} />
+                <span className="nm">{r.name}</span>
+                <span className="muted">{t('cards_count', r.cards)}</span>
+              </div>
+            ))}
+          </div>
         </>
       )}
-    </>
-  );
-}
-
-export function ForestModal() {
-  const [tab, setTab] = useState<'forest' | 'ranking'>('forest');
-  return (
-    <Modal title={t('forest')} onClose={closeModal}>
-      <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 12 }}>
-        <div className="segmented">
-          <button className={tab === 'forest' ? 'on' : ''} onClick={() => setTab('forest')}>{t('forest')}</button>
-          <button className={tab === 'ranking' ? 'on' : ''} onClick={() => setTab('ranking')}>{t('forest_ranking')}</button>
-        </div>
-      </div>
-      {tab === 'forest' ? <ForestBody /> : <div className="modal-body" style={{ minHeight: 360 }}><ForestRanking /></div>}
-    </Modal>
-  );
-}
-
-function ForestBody() {
-  const { forest } = useForest();
-  const [now, setNow] = useState(Date.now());
-  const [guide, setGuide] = useState(false);
-  useEffect(() => {
-    const i = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(i);
-  }, []);
-  const stage = treeStage(forest.collected);
-  const ready = forest.drops.filter((d) => dropStatus(d, now) === 'ready').reduce((a, d) => a + d.grams, 0);
-  const todayCollected = forest.collectedByDay[dayKey(now)] ?? 0;
-  const ripe = nextRipeIn(forest, now);
-  const drops = [...forest.drops].sort((a, b) => b.createdAt - a.createdAt);
-  return (
-    <>
-      <div className="modal-body">
-        <div className="forest-hero">
-          <Tree stage={stage} />
-          <div style={{ position: 'absolute', top: 10, left: 12, fontSize: 12, color: '#2b4a1f' }}>
-            <div>{t('tree_stage', stage + 1)}</div>
-            <div>{t('total_sun', forest.collected)}</div>
-            <div>{t('streak_days', forest.streak)}</div>
-          </div>
-          <button className="icon-btn" style={{ position: 'absolute', top: 6, right: 6, color: '#2b4a1f' }} onClick={() => setGuide(!guide)} aria-label={t('forest_guide')}><HelpCircle size={18} /></button>
-        </div>
-        {guide && <p className="card small" style={{ whiteSpace: 'pre-line', marginTop: 10 }}>{t('forest_rules')}</p>}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '12px 0' }}>
-          <Sun size={22} color="#f4b400" />
-          <div style={{ flex: 1 }}>
-            <div>{t('collected_today', todayCollected, DAILY_COLLECT_CAP)}</div>
-            {ripe !== null && !ready && <div className="small muted">{t('sun_growing', formatDuration(ripe / 1000))}</div>}
-          </div>
-          <button className="btn primary" disabled={!ready} onClick={async () => { const g = await collect(); if (g) toast(`☀️ +${g}g`); }}>
-            {t('collect')} {ready ? `${ready}g` : ''}
-          </button>
-        </div>
-        <div className="set-title">{t('activities')}</div>
-        {drops.slice(0, 40).map((d) => {
-          const s = dropStatus(d, now);
-          return (
-            <div key={d.id} className="drop">
-              <Sun size={16} color={s === 'ready' ? '#f4b400' : 'var(--text-3)'} />
-              <span style={{ flex: 1 }}>{t(SOURCE_LABEL[d.source])}<div className="small muted">{relativeTime(d.createdAt)}</div></span>
-              <span>{t('sun_generated', d.grams)}</span>
-              <span className="small muted" style={{ width: 90, textAlign: 'right' }}>
-                {s === 'growing' ? t('sun_growing', formatDuration((d.createdAt + 86400000 - now) / 1000)) : t(`sun_${s}` as Key)}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </>
+    </div>
   );
 }
 

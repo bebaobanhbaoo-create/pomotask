@@ -31,7 +31,7 @@ const TABS: { id: SettingsTab; icon: ReactNode; label: Key }[] = [
   { id: 'about', icon: <Info size={16} />, label: 'about' },
 ];
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 
 export function SettingsModal() {
   const tab = useUI((s) => s.settingsTab);
@@ -118,8 +118,8 @@ function General() {
       <Row label={t('ranking')}>
         <Switch on={st.featureRanking} onChange={(v) => void updateSettings({ featureRanking: v })} label={t('ranking')} />
       </Row>
-      <Row label={t('forest')}>
-        <Switch on={st.featureForest} onChange={(v) => void updateSettings({ featureForest: v })} label={t('forest')} />
+      <Row label={t('pet')}>
+        <Switch on={st.featurePet} onChange={(v) => void updateSettings({ featurePet: v })} label={t('pet')} />
       </Row>
       <Row label={t('group')}>
         <Switch on={st.featureGroup} onChange={(v) => void updateSettings({ featureGroup: v })} label={t('group')} />
@@ -136,6 +136,9 @@ function General() {
       )}
       {!window.matchMedia('(hover: none)').matches && (
         <>
+          <Row label={t('taskbar_pet')} hint={t('taskbar_pet_hint')}>
+            <Switch on={st.taskbarPet} onChange={(v) => void updateSettings({ taskbarPet: v })} label={t('taskbar_pet')} />
+          </Row>
           <div className="set-title">{t('shortcuts')}</div>
           <p className="small muted">{t('shortcuts_list')}</p>
         </>

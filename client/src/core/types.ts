@@ -125,7 +125,7 @@ export interface Settings extends SyncMeta {
   playCompleteSound: boolean;
   newTaskOnTop: boolean;
   featureRanking: boolean;
-  featureForest: boolean;
+  featurePet: boolean;
   featureGroup: boolean;
   visibleSmartLists: SmartListId[];
   sortMode: SortMode;
@@ -140,6 +140,8 @@ export interface Settings extends SyncMeta {
   strictMode: 'off' | 'flip' | 'noexit';
   /** Windows: start Pomotask when signing in to Windows. */
   launchAtLogin: boolean;
+  /** Windows: show the pet standing on the taskbar. */
+  taskbarPet: boolean;
 }
 
 export const SETTINGS_ID = 'settings';

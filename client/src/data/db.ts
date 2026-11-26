@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { Folder, Pomodoro, Project, Settings, Subtask, Tag, Task } from '@/core/types';
 
-/** Local-only key/value rows (auth, sync cursor, timer, forest...). */
+/** Local-only key/value rows (auth, sync cursor, timer, pet...). */
 export interface MetaRow {
   key: string;
   value: unknown;

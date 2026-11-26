@@ -1,7 +1,7 @@
 {
   "name": "@pomotask/worker",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Pomotask backend on Cloudflare Workers + D1 (free tier): sync, account, web push, forest, ranking, groups",
   "type": "module",
   "scripts": {

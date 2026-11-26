@@ -5,7 +5,7 @@
 import { Capacitor } from '@capacitor/core';
 import { logNotification } from '@/app/notifications';
 
-export type DesktopCommand = 'start' | 'pause' | 'resume' | 'stop' | 'startBreak' | 'skipBreak' | 'quickAdd' | 'enterMini' | 'exitMini';
+export type DesktopCommand = 'start' | 'pause' | 'resume' | 'stop' | 'startBreak' | 'skipBreak' | 'quickAdd' | 'enterMini' | 'exitMini' | 'petHidden';
 
 interface NativeDesktop {
   notify(title: string, body: string): void;
@@ -18,6 +18,12 @@ interface NativeDesktop {
   getQuickAddShortcut(): Promise<string | null>;
   /** Taskbar overlay + tray icon images (PNG data URLs); null = back to the normal icon. Missing in old builds. */
   setBadge?(b: { overlay: string | null; tray: string | null; description: string }): void;
+  /** Taskbar companion window (main window → pet window and back). */
+  setPetState?(s: unknown): void;
+  setTaskbarPet?(on: boolean): void;
+  onPetState?(cb: (s: Record<string, unknown>) => void): void;
+  petReady?(): void;
+  petAction?(cmd: 'toggle' | 'open' | 'menu'): void;
 }
 
 /** e.g. "Control+Alt+Space" → "Ctrl + Alt + Space"; null if no free combination was found. */
@@ -28,6 +34,11 @@ export async function quickAddShortcut(): Promise<string | null> {
 
 export function setMiniMode(on: boolean) {
   window.pomotaskDesktop?.setMiniMode(on);
+}
+
+/** Show or hide the pet standing on the Windows taskbar. */
+export function setTaskbarPet(on: boolean) {
+  window.pomotaskDesktop?.setTaskbarPet?.(on);
 }
 
 export function setLaunchAtLogin(on: boolean) {

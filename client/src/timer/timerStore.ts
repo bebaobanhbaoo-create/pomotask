@@ -12,7 +12,6 @@ import { settings, useData } from '@/data/store';
 import { api, useAuth } from '@/data/api';
 import { playAlarm, playNoise, stopNoise } from '@/audio/sounds';
 import { cancelNotification, notify, scheduleNotification, setTaskbarProgress } from '@/platform/bridge';
-import { sunlight } from '@/forest/forestStore';
 import { pushEnabled, schedulePush } from '@/platform/webpush';
 import { logNotification } from '@/app/notifications';
 
@@ -90,7 +89,6 @@ async function handleEvents(events: M.TimerEvent[], fromBackground: boolean) {
     if (e.type === 'workFinished') {
       const id = recordId(e.record.start);
       await addPomodoro({ ...e.record, manual: false }, id);
-      await sunlight('pomodoro', Math.round(e.record.duration / 60), id);
       if (!fromBackground) {
         playAlarm(st.workAlarm, st.alarmVolume);
         notifyUser(t('pomo_done_title'), t('pomo_done_msg'));
@@ -205,7 +203,6 @@ export async function finishStopwatch() {
   if (r.record) {
     const id = recordId(r.record.start);
     await addPomodoro({ ...r.record, manual: false }, id);
-    await sunlight('pomodoro', Math.round(r.record.duration / 60), id);
   }
   await commit(r.state);
 }

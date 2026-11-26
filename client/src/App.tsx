@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Bell, Crown, MoreHorizontal, Settings as SettingsIcon, Sprout, Trophy, User, Users, CloudOff, RefreshCw } from 'lucide-react';
+import { BarChart3, Bell, Crown, MoreHorizontal, Settings as SettingsIcon, PawPrint, Trophy, User, Users, CloudOff, RefreshCw } from 'lucide-react';
 import { useData, useSettings } from '@/data/store';
 import { useAuth } from '@/data/api';
 import { useSync } from '@/data/sync';
@@ -16,7 +16,8 @@ import { MiniTimer, MiniWindow, TimerFab, TimerScreen } from '@/ui/TimerScreen';
 import { SettingsModal } from '@/ui/Settings';
 import { LoginModal } from '@/ui/Account';
 import { ReportScreen } from '@/ui/Report';
-import { ForestModal, GroupScreen, RankingModal } from '@/ui/Social';
+import { GroupScreen, RankingModal } from '@/ui/Social';
+import { PetModal } from '@/ui/pet/PetScreen';
 import { CommandPalette } from '@/ui/CommandPalette';
 import { ConfirmHost, MenuItem, Popover, PromptHost, relativeTime, usePopover } from '@/ui/common';
 
@@ -68,7 +69,7 @@ function Header() {
           {more.anchor && (
             <Popover anchor={more.anchor} onClose={more.close} align="right">
               <MenuItem icon={<Crown size={18} color="#f4b400" />} label={t('premium')} onClick={() => { more.close(); openModal('settings', 'premium'); }} />
-              {st.featureForest && <MenuItem icon={<Sprout size={18} />} label={t('forest')} onClick={() => { more.close(); openModal('forest'); }} />}
+              {st.featurePet && <MenuItem icon={<PawPrint size={18} />} label={t('pet')} onClick={() => { more.close(); openModal('pet'); }} />}
               {st.featureRanking && <MenuItem icon={<Trophy size={18} />} label={t('ranking')} onClick={() => { more.close(); openModal('ranking'); }} />}
               {st.featureGroup && <MenuItem icon={<Users size={18} />} label={t('group')} onClick={() => { more.close(); openModal('group'); }} />}
               <div className="menu-sep" />
@@ -87,7 +88,7 @@ function Header() {
       <>
       <button className="icon-btn" title={t('premium')} aria-label={t('premium')} onClick={() => openModal('settings', 'premium')}><Crown size={19} color="#f4b400" /></button>
       {st.featureGroup && <button className="icon-btn" title={t('group')} aria-label={t('group')} onClick={() => openModal('group')}><Users size={19} /></button>}
-      {st.featureForest && <button className="icon-btn" title={t('forest')} aria-label={t('forest')} onClick={() => openModal('forest')}><Sprout size={19} /></button>}
+      {st.featurePet && <button className="icon-btn" title={t('pet')} aria-label={t('pet')} onClick={() => openModal('pet')}><PawPrint size={19} /></button>}
       {st.featureRanking && <button className="icon-btn" title={t('ranking')} aria-label={t('ranking')} onClick={() => openModal('ranking')}><Trophy size={19} /></button>}
       <button className="icon-btn" title={t('report')} aria-label={t('report')} onClick={() => openModal('report')}><BarChart3 size={19} /></button>
       <button className="icon-btn" title={t('notifications')} aria-label={t('notifications')} onClick={(e) => { pop.open(e); markNotificationsRead(); }}>
@@ -177,8 +178,8 @@ function Modals() {
       return <ReportScreen />;
     case 'ranking':
       return <RankingModal />;
-    case 'forest':
-      return <ForestModal />;
+    case 'pet':
+      return <PetModal />;
     case 'group':
       return <GroupScreen />;
     default:

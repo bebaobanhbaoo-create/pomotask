@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const COMMANDS = new Set(['start', 'pause', 'resume', 'stop', 'startBreak', 'skipBreak', 'quickAdd', 'enterMini', 'exitMini']);
+const PET_ACTIONS = new Set(['toggle', 'open', 'menu']);
+const COMMANDS = new Set(['start', 'pause', 'resume', 'stop', 'startBreak', 'skipBreak', 'quickAdd', 'enterMini', 'exitMini', 'petHidden']);
 
 contextBridge.exposeInMainWorld('pomotaskDesktop', {
   notify: (title, body) => ipcRenderer.send('notify', title, body),
@@ -11,6 +12,11 @@ contextBridge.exposeInMainWorld('pomotaskDesktop', {
   timerState: (s) => ipcRenderer.send('timer-state', s),
   getQuickAddShortcut: () => ipcRenderer.invoke('quick-add-shortcut'),
   setBadge: (b) => ipcRenderer.send('badge', b),
+  setTaskbarPet: (on) => ipcRenderer.send('taskbar-pet', !!on),
+  setPetState: (s) => ipcRenderer.send('pet-state', s),
+  petReady: () => ipcRenderer.send('pet-ready'),
+  petAction: (cmd) => PET_ACTIONS.has(cmd) && ipcRenderer.send('pet-action', cmd),
+  onPetState: (cb) => ipcRenderer.on('pet-state', (_e, s) => cb(s)),
   onCommand: (cb) => {
     ipcRenderer.on('command', (_e, cmd) => {
       if (COMMANDS.has(cmd)) cb(cmd);

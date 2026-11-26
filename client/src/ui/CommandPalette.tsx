@@ -1,7 +1,7 @@
 /** Ctrl+K command palette: jump to tasks and lists, run commands — keyboard only. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BarChart3, CornerDownLeft, FileJson, Inbox, ListTodo, Minimize2, Moon, Pause, Play, Plus, Search, Settings as SettingsIcon, Tag as TagIcon, Timer } from 'lucide-react';
+import { BarChart3, CornerDownLeft, FileJson, PawPrint, Inbox, ListTodo, Minimize2, Moon, Pause, Play, Plus, Search, Settings as SettingsIcon, Tag as TagIcon, Timer } from 'lucide-react';
 import { useData, updateSettings, settings } from '@/data/store';
 import { openList, openModal, selectTask, useUI } from '@/app/ui';
 import { pauseTimer, resumeTimer, startFocus, useTimer } from '@/timer/timerStore';
@@ -51,6 +51,7 @@ function Palette() {
       { id: 'c-timer', group: t('cmd_commands'), icon: <Timer size={16} />, label: t('cmd_open_timer'), run: () => useUI.setState({ timerOpen: true }) },
       { id: 'c-report', group: t('cmd_commands'), icon: <BarChart3 size={16} />, label: t('report'), run: () => openModal('report') },
       { id: 'c-settings', group: t('cmd_commands'), icon: <SettingsIcon size={16} />, label: t('settings'), run: () => openModal('settings', 'timer') },
+      { id: 'c-pet', group: t('cmd_commands'), icon: <PawPrint size={16} />, label: t('cmd_pet'), run: () => openModal('pet') },
       { id: 'c-export', group: t('cmd_commands'), icon: <FileJson size={16} />, label: t('cmd_export'), run: () => openModal('settings', 'data') },
       { id: 'c-import', group: t('cmd_commands'), icon: <FileJson size={16} />, label: t('cmd_import'), run: () => openModal('settings', 'data') },
       { id: 'c-dark', group: t('cmd_commands'), icon: <Moon size={16} />, label: t('cmd_toggle_dark'), run: () => void updateSettings({ darkMode: document.documentElement.dataset.dark === 'true' ? 'light' : 'dark' }) },

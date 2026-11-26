@@ -109,16 +109,16 @@ describe('sync', () => {
   });
 });
 
-describe('forest, timer, ranking, groups', () => {
-  it('forest PUT merges instead of overwriting', async () => {
-    const token = (await register('sun@x.io')).token;
-    const base = { drops: [], collectedByDay: {}, lastLoginDay: '2026-11-25', streak: 1 };
-    await call('/forest', { method: 'PUT', token, body: { state: { ...base, ledger: { 'login-2026-11-25': 30 } } } });
-    const r = await call('/forest', { method: 'PUT', token, body: { state: { ...base, ledger: { 'pomo-1': 25 } } } });
-    expect(r.data.state.collected).toBe(55);
-    expect((await call('/forest', { token })).data.state.ledger).toEqual({ 'login-2026-11-25': 30, 'pomo-1': 25 });
-    const rk = (await call('/ranking/forest', { token })).data;
-    expect(rk.me).toEqual({ rank: 1, grams: 55 });
+describe('pets, timer, ranking, groups', () => {
+  it('pet PUT merges event logs instead of overwriting', async () => {
+    const token = (await register('pet@x.io')).token;
+    const ev = (id: string, cards: string[]) => ({ id, at: 1, kind: 'pack', pack: 'bronze', paid: 'coins', cards });
+    await call('/pet', { method: 'PUT', token, body: { state: { events: [ev('a', ['tomi-seed'])] } } });
+    const r = await call('/pet', { method: 'PUT', token, body: { state: { events: [ev('a', ['tomi-seed']), ev('b', ['tomi-water'])] } } });
+    expect(r.data.state.events.map((e: any) => e.id)).toEqual(['a', 'b']);
+    expect((await call('/pet', { token })).data.state.events).toHaveLength(2);
+    const rk = (await call('/ranking/pet', { token })).data;
+    expect(rk.me).toEqual({ rank: 1, cards: 2 });
   });
 
   it('timer state: last writer wins', async () => {

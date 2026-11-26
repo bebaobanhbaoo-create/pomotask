@@ -57,6 +57,17 @@ Nguồn đối chiếu: 6 ảnh App Store (iPhone) và ảnh Google Play của F
 - **Nhập**: dán hoặc mở file → "Kiểm tra" hiện xem trước (số nhiệm vụ mới/cập nhật, dự án/nhãn mới, lỗi từng mục bằng tiếng Việt) → "Nhập". Trùng `id` hoặc trùng tên + dự án + ngày thì cập nhật, không nhân bản. Có nút sao chép hướng dẫn kèm ví dụ để gửi cho AI.
 - **Taskbar Windows**: số phút còn lại vẽ thành huy hiệu trên nút ứng dụng ở taskbar (overlay icon) và thay icon ở khay hệ thống — luôn nhìn thấy, không cần rê chuột, không cần cửa sổ mini. Đỏ = tập trung, xanh = nghỉ, xám = tạm dừng, ✓ = hết Pomodoro. Tiêu đề cửa sổ là "mm:ss · nhiệm vụ" (hiện trên taskbar nếu bật nhãn taskbar).
 
+### 1.6 Thú ảo + album thẻ (thay cho tính năng Rừng)
+- **Bỏ Rừng.** Thay bằng **Thú ảo**: 6 nhân vật (Tomi cà chua, Bông cừu mây, Mochi mèo thời gian, Lumi cú đêm, Kai cáo lửa, Sora rồng mầm ngọc), mỗi con 4 dạng tiến hóa. Hình do `scripts/pet_art.py` tách từ bảng nhân vật thành PNG nền trong suốt ở `client/public/pets`.
+- **Chỉ mở khóa pet bằng cách mở thẻ**, không mua thẳng. Xu kiếm từ phút tập trung (60 phút đầu mỗi ngày nhân đôi), Pomodoro và nhiệm vụ hoàn thành, mục tiêu ngày, chuỗi ngày. Bản ghi thủ công không tính xu.
+- **Album 50 thẻ**, mỗi pet một bộ riêng: pet càng hiếm thì bộ càng nhiều thẻ cao cấp. 4 độ hiếm (Thường, Hiếm, Sử thi, Huyền thoại). Thẻ pet mở khóa pet, thẻ huyền thoại mở trang phục.
+- **Gói**: Đồng 120 xu (3 thẻ), Bạc 300 xu (5 thẻ, chắc chắn có Hiếm+), Vàng 600 xu (10 thẻ, chắc chắn có Sử thi+). Bảo đảm Sử thi sau 15 gói, Huyền thoại sau 90 gói. Mục tiêu ngày tặng 1 gói Đồng.
+- **Thẻ trùng**: thành bụi sao, đổi lấy đúng thẻ còn thiếu hoặc đổi ra gói; lò hợp nhất gộp 10 thẻ trùng thành 1 thẻ hiếm hơn, không bao giờ dùng bản cuối cùng.
+- **Sao ước**: mỗi gói cho sao, đủ 150 sao thì nhận thẳng thẻ pet hiếm nhất còn thiếu (trần cho người xui).
+- **Đồng bộ**: trạng thái là nhật ký sự kiện chỉ thêm, hợp nhất theo id ở `PUT /api/pet`, nên hai máy không bị cộng đôi hay mất. Xu được tính lại từ bản ghi tập trung đã đồng bộ nên luôn khớp.
+- **Nhịp độ** đã mô phỏng bằng `scripts/gacha-sim.mjs` (5.000 người mỗi mức): 4 giờ/ngày thì người may có Sora sau ~2 tuần, người thường ~5-6 tuần, người xui ~2 tháng; đủ album 33-82 ngày.
+- **Taskbar Windows**: cửa sổ trong suốt luôn trên cùng đặt pet đang chọn đứng trên taskbar kèm bong bóng thời gian còn lại (đỏ = tập trung, xanh = nghỉ, xám = tạm dừng). Bấm để chạy/tạm dừng, bấm đúp mở app, chuột phải ra menu, kéo để đổi chỗ. Tắt được trong Cài đặt -> Chung.
+
 ## 2. Bố cục giao diện (desktop)
 
 - **Header**: avatar + "Đăng nhập | Đăng ký" (trái); phải: Premium, Nhóm, Rừng, Bảng xếp hạng, Báo cáo, Thông báo, Cài đặt.

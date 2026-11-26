@@ -5,11 +5,14 @@
 import * as M from '@/core/timer';
 import { formatClock } from '@/core/dates';
 import { isDesktop, setLaunchAtLogin, setMiniMode, type DesktopCommand } from '@/platform/bridge';
-import { settings, useData } from '@/data/store';
+import { settings, updateSettings, useData } from '@/data/store';
 import { pauseTimer, resumeTimer, skipBreak, startBreak, startFocus, useTimer } from '@/timer/timerStore';
 import { askStop } from '@/ui/TimerScreen';
 import { useUI } from './ui';
 import { badgeFor, drawBadge } from './taskbarBadge';
+import { petStage } from '@/core/pet/engine';
+import { usePet } from '@/pet/petStore';
+import { setTaskbarPet } from '@/platform/bridge';
 
 function run(cmd: DesktopCommand) {
   switch (cmd) {
@@ -31,6 +34,8 @@ function run(cmd: DesktopCommand) {
     case 'exitMini':
       useUI.setState({ miniMode: false });
       return setMiniMode(false);
+    case 'petHidden':
+      return void updateSettings({ taskbarPet: false });
     case 'quickAdd': {
       useUI.setState({ miniMode: false, timerOpen: false, modal: null, paletteOpen: false });
       setMiniMode(false);
@@ -48,6 +53,7 @@ export function initDesktop() {
   // Report the timer to the tray tooltip and taskbar buttons (once a second is plenty).
   let last = '';
   let lastBadge = '';
+  let lastPet = '';
   setInterval(() => {
     const { s } = useTimer.getState();
     const task = s.taskId ? (useData.getState().tasks[s.taskId]?.name ?? '') : '';
@@ -64,7 +70,35 @@ export function initDesktop() {
       lastBadge = bsig;
       d.setBadge(b ? { overlay: drawBadge(b, 32), tray: drawBadge(b, 32), description: state.display } : { overlay: null, tray: null, description: '' });
     }
+    // The taskbar companion mirrors the timer and the active pet.
+    if (d.setPetState) {
+      const { col } = usePet.getState();
+      const minutes = Math.round(Object.values(useData.getState().pomodoros).filter((p) => !p.deleted).reduce((a, p) => a + p.duration, 0) / 60);
+      const pet = col.activePet;
+      const next = {
+        ...state,
+        pet,
+        stage: petStage(minutes),
+        skin: !!col.skinOn[pet],
+        hungry: (col.care[pet]?.hunger ?? 100) < 25,
+      };
+      const psig = JSON.stringify(next);
+      if (psig !== lastPet) {
+        lastPet = psig;
+        d.setPetState(next);
+      }
+    }
   }, 1000);
+  let petOn: boolean | null = null;
+  const syncPetWindow = () => {
+    const v = settings().taskbarPet;
+    if (v !== petOn) {
+      petOn = v;
+      setTaskbarPet(v);
+    }
+  };
+  useData.subscribe(syncPetWindow);
+  syncPetWindow();
   // Keep the Windows login item in sync with the setting.
   let launch: boolean | null = null;
   useData.subscribe(() => {

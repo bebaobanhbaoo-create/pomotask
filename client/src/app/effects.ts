@@ -1,13 +1,11 @@
-/** Actions with user-visible side effects (sound, sunlight, notifications). */
+/** Actions with user-visible side effects (sound, notifications). */
 import { completeTask, deleteTask } from '@/data/actions';
 import { settings, useData } from '@/data/store';
 import { playComplete } from '@/audio/sounds';
-import { sunlight } from '@/forest/forestStore';
 import { detachTask } from '@/timer/timerStore';
 import { cancelNotification, haptic, intId, notify, scheduleNotification } from '@/platform/bridge';
 import { getMeta, setMeta } from '@/data/db';
 import { pushEnabled, schedulePush, usePush } from '@/platform/webpush';
-import { TASK_SUN } from '@/core/forest';
 import { t } from '@/i18n';
 import type { ID } from '@/core/types';
 
@@ -15,7 +13,6 @@ export async function completeTaskFx(id: ID) {
   if (settings().playCompleteSound) playComplete(settings().alarmVolume);
   void haptic();
   await completeTask(id);
-  await sunlight('task', TASK_SUN, `task-${id}`);
   await detachTask(id);
 }
 

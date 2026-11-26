@@ -1,7 +1,7 @@
 {
   "name": "pomotask",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Pomotask - to-do list + Pomodoro timer, offline-first, Windows & iPhone, free Cloudflare backend",
   "workspaces": [
     "client",

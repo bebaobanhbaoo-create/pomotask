@@ -164,3 +164,25 @@ test('JSON: import a plan with preview (no duplicates on re-import), export cont
   await page.keyboard.press('Escape');
   await expect(page.locator('.task-row .name', { hasText: 'Lên lịch bởi AI' })).toBeVisible();
 });
+
+test('pets: open a pack and collect a card into the album', async ({ page }) => {
+  // Focus records are what pay for packs, so record one long session first.
+  await page.evaluate(async () => {
+    const { addPomodoro } = await import('/src/data/actions.ts');
+    const now = Date.now();
+    await addPomodoro({ taskId: null, subtaskId: null, start: now - 3600e3, end: now, duration: 3600, manual: false, kind: 'countdown' }, 'e2e-focus');
+  });
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('Thú ảo');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Tomi' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cửa hàng' }).click();
+  await page.locator('.pack-card').first().getByRole('button').first().click();
+  await expect(page.locator('.flip-card')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Lật hết' }).click();
+  await expect(page.locator('.flip-card.open')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Xong' }).click();
+  await page.getByRole('button', { name: 'Album' }).click();
+  await expect(page.locator('.card-tile:not(.missing)')).toHaveCount(3);
+  await expect(page.locator('.album-head .chips button').first()).toContainText('3/50');
+});

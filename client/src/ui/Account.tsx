@@ -3,7 +3,7 @@ import { Cloud, RefreshCw, User, MonitorSmartphone } from 'lucide-react';
 import { ApiError, setServerUrl, useAuth } from '@/data/api';
 import { requestPasswordReset, changePassword, deleteAccount, deleteCloudData, signIn, signOut, signUp, syncNow, unsyncedChanges, updateProfile, useSync } from '@/data/sync';
 import { closeModal, openModal, toast } from '@/app/ui';
-import { syncForest } from '@/forest/forestStore';
+import { syncPet } from '@/pet/petStore';
 import { t, type Key } from '@/i18n';
 import { Modal, confirm, formatDateTime } from './common';
 
@@ -77,7 +77,7 @@ export function LoginModal() {
       if (server !== serverUrl) await setServerUrl(server);
       if (mode === 'in') await signIn(email.trim(), pw);
       else await signUp(email.trim(), pw);
-      void syncForest();
+      void syncPet();
       closeModal();
     } catch (e) {
       setErr(errText(e));
@@ -174,7 +174,7 @@ export function AccountPanel() {
       </div>
       <div className="set-row">
         <span className="k">{t('sync_now')}<small>{status}</small></span>
-        <button className="btn" onClick={() => void syncNow().then(syncForest)} disabled={sync.status === 'syncing'}>
+        <button className="btn" onClick={() => void syncNow().then(syncPet)} disabled={sync.status === 'syncing'}>
           <RefreshCw size={14} style={{ verticalAlign: 'middle' }} /> {t('sync_now')}
         </button>
       </div>

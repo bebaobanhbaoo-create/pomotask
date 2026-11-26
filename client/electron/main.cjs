@@ -110,6 +110,15 @@ function createWindow() {
           await win.webContents.executeJavaScript("document.querySelector('.btn.danger')?.click()");
           await new Promise((r) => setTimeout(r, 1500));
           console.log('[smoke] taskbar after stop:', JSON.stringify(win.getTitle()), '| badge:', badgeOn);
+          setTaskbarPet(true);
+          await new Promise((r) => setTimeout(r, 2500));
+          if (petWin) {
+            const b = petWin.getBounds();
+            const d = screen.getPrimaryDisplay();
+            const txt = await petWin.webContents.executeJavaScript("[document.querySelector('.tb-bubble')?.textContent || '', document.querySelector('.tb-pet img')?.getAttribute('src') || ''].join(' | ')");
+            console.log('[smoke] pet window:', b.width + 'x' + b.height, 'at', b.x + ',' + b.y, 'screen', d.bounds.width + 'x' + d.bounds.height, 'onTop=' + petWin.isAlwaysOnTop(), JSON.stringify(txt));
+          } else console.log('[smoke] pet window: MISSING');
+          setTaskbarPet(false);
         }
         quitting = true;
         app.quit();
@@ -143,6 +152,91 @@ function createWindow() {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
+}
+
+// ---------------- taskbar companion (the pet standing on the taskbar) ----------------
+
+const PET_W = 150;
+const PET_H = 104;
+let petWin = null;
+let petState = { pet: 'tomi', stage: 0, skin: false, phase: 'idle', running: false, display: '', task: '', hungry: false };
+
+/** Where the taskbar is and how tall, from the gap between the screen and the work area. */
+function taskbarPlacement() {
+  const d = screen.getPrimaryDisplay();
+  const { bounds: b, workArea: w } = d;
+  const bottom = b.y + b.height - (w.y + w.height);
+  const top = w.y - b.y;
+  const left = w.x - b.x;
+  const right = b.x + b.width - (w.x + w.width);
+  const saved = readState().petX;
+  const x = Math.min(Math.max(b.x + 8, saved ?? b.x + Math.round(b.width * 0.12)), b.x + b.width - PET_W - 8);
+  if (bottom > 4) return { x, y: b.y + b.height - bottom - PET_H + Math.min(bottom - 4, 34) };
+  if (top > 4) return { x, y: b.y + top - 10 };
+  if (left > 4 || right > 4) return { x: left > 4 ? b.x + left + 6 : b.x + b.width - right - PET_W - 6, y: w.y + w.height - PET_H - 12 };
+  return { x, y: b.y + b.height - PET_H - 8 };
+}
+
+function placePet() {
+  if (!petWin) return;
+  const { x, y } = taskbarPlacement();
+  petWin.setBounds({ x, y, width: PET_W, height: PET_H });
+}
+
+function sendPetState() {
+  if (petWin && !petWin.isDestroyed()) petWin.webContents.send('pet-state', petState);
+}
+
+function createPetWindow() {
+  if (petWin && !petWin.isDestroyed()) return petWin;
+  petWin = new BrowserWindow({
+    width: PET_W,
+    height: PET_H,
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    movable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    focusable: false,
+    hasShadow: false,
+    acceptFirstMouse: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
+  });
+  // Above the Windows taskbar, and on every virtual desktop.
+  petWin.setAlwaysOnTop(true, 'screen-saver');
+  petWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+  const devUrl = process.env.POMOTASK_DEV_URL;
+  if (devUrl) petWin.loadURL(devUrl.replace(/#.*$/, '') + '#pet');
+  else petWin.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), { hash: 'pet' });
+  petWin.once('ready-to-show', () => {
+    placePet();
+    petWin.showInactive();
+    sendPetState();
+  });
+  petWin.on('moved', () => petWin && writeState({ petX: petWin.getPosition()[0] }));
+  petWin.on('closed', () => (petWin = null));
+  return petWin;
+}
+
+function setTaskbarPet(on) {
+  if (on) createPetWindow();
+  else if (petWin && !petWin.isDestroyed()) petWin.close();
+}
+
+/** Called once the app is ready: screen events and the always-on-top guard. */
+function watchPetPlacement() {
+  screen.on('display-metrics-changed', placePet);
+  screen.on('display-added', placePet);
+  screen.on('display-removed', placePet);
+  // Clicking the taskbar can push the window behind it; re-assert now and then.
+  setInterval(() => {
+    if (petWin && !petWin.isDestroyed() && petWin.isVisible()) petWin.setAlwaysOnTop(true, 'screen-saver');
+  }, 4000);
 }
 
 // ---------------- compact always-on-top window ----------------
@@ -243,6 +337,25 @@ ipcMain.on('launch-at-login', (_e, on) => {
   if (!app.isPackaged) return; // only meaningful for the installed app
   app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] });
 });
+ipcMain.on('taskbar-pet', (_e, on) => setTaskbarPet(!!on));
+ipcMain.on('pet-state', (_e, s) => {
+  if (!s || typeof s !== 'object') return;
+  petState = { ...petState, ...s };
+  sendPetState();
+});
+ipcMain.on('pet-ready', sendPetState);
+ipcMain.on('pet-action', (_e, cmd) => {
+  if (cmd === 'open') return showWindow();
+  if (cmd === 'toggle') {
+    const { phase, running } = petState;
+    return command(phase === 'idle' ? 'start' : phase === 'workDone' ? 'startBreak' : running ? 'pause' : 'resume');
+  }
+  if (cmd === 'menu') {
+    const items = timerButtons().map((b) => ({ label: b.tooltip, click: b.click }));
+    items.push({ type: 'separator' }, { label: L('Mở Pomotask'), click: showWindow }, { label: L('Ẩn thú cưng'), click: () => { setTaskbarPet(false); if (win) win.webContents.send('command', 'petHidden'); } });
+    Menu.buildFromTemplate(items).popup({ window: petWin ?? win });
+  }
+});
 ipcMain.on('timer-state', (_e, s) => {
   if (!s || typeof s !== 'object') return;
   const changed = s.phase !== timer.phase || s.running !== timer.running;
@@ -280,6 +393,7 @@ else {
     app.setAppUserModelId('app.pomotask.desktop');
     createWindow();
     createTray();
+    watchPetPlacement();
     // Quick add from anywhere in Windows.
     const onQuickAdd = () => {
       if (mini) setMini(false);
@@ -300,6 +414,8 @@ else {
   });
   app.on('before-quit', () => {
     quitting = true;
+    // The companion window must not keep the app alive.
+    if (petWin && !petWin.isDestroyed()) petWin.destroy();
   });
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => {
