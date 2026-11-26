@@ -44,7 +44,7 @@ export interface EarnInput {
 }
 
 /** Total coins earned so far, plus a per-day breakdown (most recent first). */
-export function earnings(inp: EarnInput): { total: number; days: DayEarn[]; streak: number } {
+export function earnings(inp: EarnInput): { total: number; days: DayEarn[]; streak: number; coinsByDay: Record<DayKey, number>; focusDays: Set<DayKey>; firstDay: DayKey | null } {
   const minutesByDay = new Map<DayKey, number>();
   for (const p of inp.pomodoros) {
     if (p.deleted || p.manual) continue; // manual records earn nothing (anti-cheat)
@@ -71,7 +71,10 @@ export function earnings(inp: EarnInput): { total: number; days: DayEarn[]; stre
     total += coins;
     out.push({ day, minutes, coins, goalMet });
   }
-  return { total, days: out.reverse(), streak };
+  const coinsByDay: Record<DayKey, number> = {};
+  for (const d of out) coinsByDay[d.day] = d.coins;
+  const focusDays = new Set(out.filter((d) => d.minutes >= E.coins.minSessionMin).map((d) => d.day));
+  return { total, days: out.reverse(), streak, coinsByDay, focusDays, firstDay: days[0] ?? null };
 }
 
 const isPrevDay = (a: DayKey, b: DayKey) => {
@@ -93,6 +96,7 @@ export type PetEvent =
   | { id: string; at: number; kind: 'grant'; dust: number }
   | { id: string; at: number; kind: 'fuse'; spent: Record<string, number>; got: string }
   | { id: string; at: number; kind: 'feed'; pet: PetId }
+  | { id: string; at: number; kind: 'feeder'; pet: PetId }
   | { id: string; at: number; kind: 'select'; pet: PetId }
   | { id: string; at: number; kind: 'skin'; pet: PetId; on: boolean };
 
@@ -110,12 +114,6 @@ export function mergePet(a: PetState | null | undefined, b: PetState | null | un
 
 // ---------------------------------------------------------------- derived view
 
-export interface PetCare {
-  /** 0–100. */
-  hunger: number;
-  fedAt: number | null;
-}
-
 export interface Collection {
   /** cardId → copies owned. */
   cards: Record<string, number>;
@@ -129,7 +127,8 @@ export interface Collection {
   sinceEpic: number;
   sinceLegendary: number;
   pets: PetId[];
-  care: Record<string, PetCare>;
+  /** When each pet was unlocked (for the care simulation). */
+  unlockedAt: Record<string, number>;
   activePet: PetId;
   skinOn: Record<string, boolean>;
   milestonesClaimed: number[];
@@ -137,7 +136,7 @@ export interface Collection {
 
 export const DUST_FOR_PACK: Partial<Record<PackKind, number>> = { bronze: 100, silver: 300 };
 
-export function collection(state: PetState, now = Date.now()): Collection {
+export function collection(state: PetState): Collection {
   const col: Collection = {
     cards: {},
     distinct: 0,
@@ -149,11 +148,12 @@ export function collection(state: PetState, now = Date.now()): Collection {
     sinceEpic: 0,
     sinceLegendary: 0,
     pets: ['tomi'],
-    care: {},
+    unlockedAt: {},
     activePet: 'tomi',
     skinOn: {},
     milestonesClaimed: [],
   };
+  let at = 0;
   const add = (cardId: string) => {
     const def = CARD_BY_ID[cardId];
     if (!def) return;
@@ -162,7 +162,10 @@ export function collection(state: PetState, now = Date.now()): Collection {
       col.cards[cardId] = 1;
       col.distinct++;
       const pet = PET_CARD[def.pet];
-      if (def.isPet && pet === cardId && !col.pets.includes(def.pet)) col.pets.push(def.pet);
+      if (def.isPet && pet === cardId && !col.pets.includes(def.pet)) {
+        col.pets.push(def.pet);
+        col.unlockedAt[def.pet] = at;
+      }
     } else {
       // Duplicates turn straight into star dust.
       col.cards[cardId] = had + 1;
@@ -170,6 +173,7 @@ export function collection(state: PetState, now = Date.now()): Collection {
     }
   };
   for (const e of state.events) {
+    at = e.at;
     switch (e.kind) {
       case 'pack': {
         const p = E.packs[e.pack];
@@ -205,7 +209,9 @@ export function collection(state: PetState, now = Date.now()): Collection {
         add(e.got);
         break;
       case 'feed':
-        col.care[e.pet] = { hunger: 100, fedAt: e.at };
+        break;
+      case 'feeder':
+        col.coinsSpent += E.feederCost;
         break;
       case 'select':
         if (col.pets.includes(e.pet)) col.activePet = e.pet;
@@ -219,11 +225,6 @@ export function collection(state: PetState, now = Date.now()): Collection {
       if (n && !col.milestonesClaimed.includes(n)) col.milestonesClaimed.push(n);
     }
   }
-  for (const pet of col.pets) {
-    const c = col.care[pet];
-    const hours = c?.fedAt ? (now - c.fedAt) / 3_600_000 : 24;
-    col.care[pet] = { hunger: Math.max(0, Math.min(100, (c?.hunger ?? 60) - hours * E.hungerPerHour)), fedAt: c?.fedAt ?? null };
-  }
   return col;
 }
 
@@ -236,10 +237,14 @@ export function wallet(earned: number, tickets: number, col: Collection): Wallet
   return { coins: Math.max(0, Math.round(earned - col.coinsSpent)), tickets: Math.max(0, tickets - col.ticketsUsed) };
 }
 
-/** Focus minutes a pet has been active for decide its form (0–2). */
-export function petStage(totalMinutes: number): 0 | 1 | 2 {
-  const s = E.stageMinutes;
-  return totalMinutes >= s[2] ? 2 : totalMinutes >= s[1] ? 1 : 0;
+/** Care events for computeCare: unlocks (Tomi from the start) plus feeds and selections. */
+export function careEvents(state: PetState, col: Collection, startedAt: number): import('./care').CareEvent[] {
+  const out: import('./care').CareEvent[] = [{ at: startedAt, kind: 'unlock', pet: 'tomi' }];
+  for (const [pet, t] of Object.entries(col.unlockedAt)) out.push({ at: t, kind: 'unlock', pet: pet as PetId });
+  for (const e of state.events) {
+    if (e.kind === 'feed' || e.kind === 'select' || e.kind === 'feeder') out.push({ at: e.at, kind: e.kind, pet: e.pet });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 
 // ---------------------------------------------------------------- opening packs

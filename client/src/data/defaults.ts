@@ -45,6 +45,8 @@ export function defaultSettings(): Settings {
     featureRanking: true,
     featurePet: true,
     taskbarPet: true,
+    taskbarPets: [],
+    petDifficulty: 'harsh',
     featureGroup: true,
     visibleSmartLists: DEFAULT_SMART_LISTS,
     sortMode: 'project',

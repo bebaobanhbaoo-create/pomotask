@@ -1,92 +1,316 @@
-/* Thú ảo: pet, album, cửa hàng, mở gói. Dùng chung biến màu với styles.css. */
+/* Thú ảo: nhân vật, album, cửa hàng, mở gói. Dùng chung biến màu với styles.css. */
+
+/* ---------- nhân vật và hoạt ảnh ---------- */
 .pet-art {
   position: relative;
   display: inline-block;
   line-height: 0;
+  --phase: 0s;
 }
-.pet-art img {
+.pet-art.tap {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.pet-art .pet-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   -webkit-user-drag: none;
+  transform-origin: 50% 92%;
 }
-.pet-art.dim img {
-  filter: saturate(0.65) brightness(0.96);
+.pet-art.flip .pet-img {
+  scale: -1 1;
 }
-.pet-art.anim img {
+.pet-art[data-mood='sad'] .pet-img {
+  filter: saturate(0.7) brightness(0.97);
+}
+
+/* Each mood moves differently; the delay spreads a crowd out. */
+.pet-art.anim .pet-img {
   animation: pet-breathe 3.6s ease-in-out infinite;
-  transform-origin: 50% 85%;
+  animation-delay: var(--phase);
 }
-.pet-mood {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+.pet-art.anim[data-mood='happy'] .pet-img,
+.pet-art.anim[data-mood='cheer'] .pet-img {
+  animation: pet-hop 1.15s cubic-bezier(0.3, 0.9, 0.4, 1) infinite;
+  animation-delay: var(--phase);
 }
-.pet-mood .z1 {
-  animation: zzz 2.6s ease-in-out infinite;
+.pet-art.anim[data-mood='walk'] .pet-img {
+  animation: pet-walk 0.62s ease-in-out infinite;
+  animation-delay: var(--phase);
 }
-.pet-mood .z2 {
-  animation: zzz 2.6s ease-in-out 0.5s infinite;
+.pet-art.anim[data-mood='eat'] .pet-img {
+  animation: pet-eat 0.5s ease-in-out infinite;
 }
-.pet-mood .drop {
-  animation: drop 2.4s ease-in-out infinite;
+.pet-art.anim[data-mood='sleep'] .pet-img {
+  animation: pet-sleep 5s ease-in-out infinite;
+  animation-delay: var(--phase);
 }
-.pet-mood .spark {
-  animation: spark 1.8s ease-in-out infinite;
+.pet-art.anim[data-mood='focus'] .pet-img {
+  animation: pet-focus 2.2s ease-in-out infinite;
+  animation-delay: var(--phase);
 }
-.pet-mood .s1 {
-  animation-delay: 0.4s;
+.pet-art.anim[data-mood='sad'] .pet-img {
+  animation: pet-sad 4.2s ease-in-out infinite;
+  animation-delay: var(--phase);
 }
-.pet-mood .s2 {
-  animation-delay: 0.8s;
+.pet-art.anim[data-mood='talk'] .pet-img {
+  animation: pet-talk 0.42s ease-in-out infinite;
 }
 @keyframes pet-breathe {
   0%,
   100% {
-    transform: translateY(0) scale(1);
+    transform: translateY(0) scale(1, 1);
   }
   50% {
-    transform: translateY(-2.5px) scale(1.025);
+    transform: translateY(-1.5%) scale(0.995, 1.025);
   }
 }
-@keyframes zzz {
+@keyframes pet-hop {
   0% {
-    opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(0) scale(1.06, 0.94);
   }
-  40% {
-    opacity: 1;
+  25% {
+    transform: translateY(-16%) scale(0.95, 1.07);
+  }
+  55% {
+    transform: translateY(-2%) scale(1, 1);
+  }
+  70% {
+    transform: translateY(0) scale(1.08, 0.92);
   }
   100% {
-    opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(0) scale(1, 1);
   }
 }
-@keyframes drop {
+@keyframes pet-walk {
   0%,
-  60% {
-    opacity: 0;
-    transform: translateY(-3px);
+  100% {
+    transform: translateY(0) rotate(-2.5deg);
+  }
+  25% {
+    transform: translateY(-7%) rotate(0deg);
+  }
+  50% {
+    transform: translateY(0) rotate(2.5deg);
   }
   75% {
+    transform: translateY(-7%) rotate(0deg);
+  }
+}
+@keyframes pet-eat {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  40% {
+    transform: translateY(3%) scale(1.05, 0.93) rotate(2deg);
+  }
+}
+@keyframes pet-sleep {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-1%) scale(0.99, 1.02) rotate(-1deg);
+  }
+}
+@keyframes pet-focus {
+  0%,
+  86%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  90% {
+    transform: translateX(-2%) scale(1.01, 0.99);
+  }
+  94% {
+    transform: translateX(2%) scale(1.01, 0.99);
+  }
+}
+@keyframes pet-sad {
+  0%,
+  100% {
+    transform: translateY(2%) scale(1.01, 0.97);
+  }
+  50% {
+    transform: translateY(3%) scale(1.015, 0.96);
+  }
+}
+@keyframes pet-talk {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(-2%) scale(0.99, 1.02);
+  }
+}
+
+/* ---------- hạt nhỏ quanh nhân vật ---------- */
+.pet-art .pt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pet-art .pt i {
+  position: absolute;
+  display: block;
+}
+.pet-art .zzz i {
+  right: 4%;
+  top: 14%;
+  color: #7b8398;
+  font: 700 22% / 1 ui-sans-serif, system-ui;
+  font-style: normal;
+  animation: pt-zzz 2.8s ease-in-out infinite;
+}
+.pet-art .zzz i:nth-child(2) {
+  animation-delay: 0.5s;
+  font-size: 17%;
+}
+.pet-art .zzz i:nth-child(3) {
+  animation-delay: 1s;
+  font-size: 13%;
+}
+.pet-art .zzz i::after {
+  content: 'z';
+}
+@keyframes pt-zzz {
+  0% {
+    opacity: 0;
+    transform: translate(0, 10%) scale(0.7);
+  }
+  35% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate(45%, -70%) scale(1.1);
   }
 }
-@keyframes spark {
+.pet-art .drop i {
+  right: 20%;
+  top: 22%;
+  width: 7%;
+  height: 10%;
+  background: #7cc5ea;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(45deg);
+  animation: pt-drop 2.6s ease-in-out infinite;
+}
+@keyframes pt-drop {
+  0%,
+  55% {
+    opacity: 0;
+    transform: rotate(45deg) translateY(-20%);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(45deg) translateY(60%);
+  }
+}
+.pet-art .spark i {
+  width: 9%;
+  height: 9%;
+  background: #ffd45e;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  animation: pt-spark 1.9s ease-in-out infinite;
+}
+.pet-art .spark i:nth-child(1) {
+  left: 6%;
+  top: 16%;
+}
+.pet-art .spark i:nth-child(2) {
+  right: 8%;
+  top: 24%;
+  animation-delay: 0.45s;
+  width: 7%;
+  height: 7%;
+}
+.pet-art .spark i:nth-child(3) {
+  right: 20%;
+  top: 6%;
+  animation-delay: 0.9s;
+  width: 5.5%;
+  height: 5.5%;
+}
+@keyframes pt-spark {
   0%,
   100% {
-    opacity: 0.25;
-    transform: scale(0.8);
+    opacity: 0.2;
+    transform: scale(0.7) rotate(0deg);
   }
   50% {
     opacity: 1;
-    transform: scale(1.15);
+    transform: scale(1.15) rotate(25deg);
   }
 }
+.pet-art .crumbs i {
+  bottom: 16%;
+  width: 5%;
+  height: 5%;
+  border-radius: 50%;
+  background: #c98a5e;
+  animation: pt-crumb 0.9s ease-in infinite;
+}
+.pet-art .crumbs i:nth-child(1) {
+  left: 36%;
+}
+.pet-art .crumbs i:nth-child(2) {
+  left: 56%;
+  animation-delay: 0.35s;
+}
+@keyframes pt-crumb {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(26%) scale(0.6);
+  }
+}
+.pet-art .sweat i {
+  right: 16%;
+  top: 18%;
+  width: 7%;
+  height: 9%;
+  background: #9ad6f2;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(45deg);
+  animation: pt-sweat 3.4s ease-in-out infinite;
+}
+@keyframes pt-sweat {
+  0%,
+  70% {
+    opacity: 0;
+  }
+  80% {
+    opacity: 1;
+    transform: rotate(45deg) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(45deg) translateY(50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet-art.anim .pet-img,
+  .pet-art .pt i {
+    animation: none;
+  }
+}
+
 .pet-screen {
   padding: 0 20px 18px;
   min-height: 420px;
@@ -199,22 +423,40 @@
   padding: 0 10px;
   font-size: 12px;
 }
+.pet-meta .warn {
+  color: var(--accent);
+  font-weight: 600;
+  margin: 2px 0 0;
+}
 .pet-roster {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 .pet-chip {
-  width: 86px;
-  padding: 6px 4px 8px;
+  position: relative;
+  width: 90px;
+  padding: 6px 4px 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--card);
   display: grid;
   justify-items: center;
-  gap: 2px;
+  gap: 3px;
   font-size: 12px;
+}
+.pet-chip .pick {
+  background: none;
+  border: 0;
+  padding: 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
   cursor: pointer;
+  width: 100%;
+}
+.pet-chip .nm {
+  font-size: 12px;
 }
 .pet-chip.on {
   border-color: var(--accent);
@@ -224,11 +466,42 @@
   opacity: 0.6;
 }
 .pet-chip .lock {
-  width: 54px;
-  height: 54px;
+  width: 56px;
+  height: 56px;
   display: grid;
   place-items: center;
   color: var(--text-3);
+}
+.pet-chip .mini-bar {
+  width: 56px;
+  height: 4px;
+  border-radius: 3px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.pet-chip .mini-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.pet-chip .show {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pet-chip .show.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
 .album-head .chips {
   display: flex;
@@ -249,33 +522,59 @@
 }
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
 }
 .card-tile {
-  border: 2px solid var(--border);
-  border-radius: 10px;
-  padding: 4px 4px 6px;
-  background: var(--card);
+  border: 0;
+  background: none;
+  padding: 0;
   display: grid;
   gap: 2px;
   cursor: pointer;
   text-align: center;
 }
-.card-tile .art {
+/* A card is 5:7; the painted frame sits over the artwork. */
+.card-face {
   position: relative;
+  display: block;
+  aspect-ratio: 5 / 7;
+  width: 100%;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.card-face .art {
+  position: absolute;
+  inset: 7%;
   border-radius: 7px;
   background: var(--hover);
   display: grid;
   place-items: center;
-  min-height: 74px;
+  overflow: hidden;
 }
-.card-tile.sm .art {
-  min-height: 56px;
+.card-face .frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
 }
-.card-tile .q {
+.card-face.big {
+  width: 230px;
+  margin: 0 auto 10px;
+  border-radius: 14px;
+}
+.card-face.big .art {
+  border-radius: 10px;
+}
+.card-tile .q,
+.card-face .q {
   font-size: 26px;
   color: var(--text-3);
+}
+.card-face.big .q {
+  font-size: 64px;
 }
 .card-tile .nm {
   font-size: 11px;
@@ -286,46 +585,53 @@
   font-size: 10px;
   color: var(--text-3);
 }
-.card-tile .count {
+.card-face .count {
   position: absolute;
-  right: 3px;
-  bottom: 3px;
-  background: rgba(0, 0, 0, 0.55);
+  right: 8%;
+  bottom: 7%;
+  background: rgba(0, 0, 0, 0.6);
   color: #fff;
   border-radius: 8px;
   padding: 0 5px;
   font-size: 10px;
+  z-index: 2;
 }
-.card-tile .badge.pet {
+.card-face .badge.pet {
   position: absolute;
-  left: 3px;
-  top: 3px;
+  left: 8%;
+  top: 6%;
   background: var(--accent);
   color: #fff;
   border-radius: 6px;
   padding: 0 4px;
   font-size: 9px;
+  z-index: 2;
 }
-.card-tile.missing {
-  opacity: 0.75;
+.card-tile.missing .card-face .art {
+  filter: grayscale(1);
+}
+.card-tile.missing .frame {
+  opacity: 0.45;
+  filter: grayscale(0.7);
 }
 .card-tile.missing .nm {
   color: var(--text-3);
 }
-.r-common {
-  border-color: #b9b9c2;
+/* Fallback tint while a frame image is missing. */
+.r-common .card-face {
+  box-shadow: inset 0 0 0 2px #b9b9c2;
 }
-.r-rare {
-  border-color: #378add;
+.r-rare .card-face {
+  box-shadow: inset 0 0 0 2px #378add;
 }
-.r-epic {
-  border-color: #8a63d2;
+.r-epic .card-face {
+  box-shadow: inset 0 0 0 2px #8a63d2;
 }
-.r-legendary {
-  border-color: #e0a32e;
+.r-legendary .card-face {
+  box-shadow: inset 0 0 0 2px #e0a32e;
 }
-.r-legendary .art {
-  box-shadow: inset 0 0 14px rgba(224, 163, 46, 0.35);
+.r-legendary .card-face .art {
+  box-shadow: inset 0 0 18px rgba(224, 163, 46, 0.4);
 }
 .forge {
   margin-top: 18px;
@@ -337,17 +643,6 @@
   border: 3px solid var(--border);
   padding: 14px;
   text-align: center;
-}
-.card-detail .big-art {
-  border-radius: 12px;
-  min-height: 190px;
-  display: grid;
-  place-items: center;
-  margin-bottom: 10px;
-}
-.card-detail .big-art .q {
-  font-size: 64px;
-  color: var(--text-3);
 }
 .card-detail h3 {
   margin: 0 0 2px;
@@ -456,7 +751,7 @@
   justify-content: center;
 }
 .flip-card {
-  width: 96px;
+  width: 104px;
   min-height: 118px;
   border-radius: 10px;
   border: 2px solid var(--border);
@@ -484,12 +779,6 @@
   box-shadow:
     0 0 0 3px rgba(224, 163, 46, 0.6),
     0 0 18px rgba(224, 163, 46, 0.55);
-}
-.flip-card .art {
-  border-radius: 7px;
-  min-height: 74px;
-  display: grid;
-  place-items: center;
 }
 .flip-card .nm {
   font-size: 11px;
@@ -539,7 +828,7 @@
   }
 }
 
-/* ---- Bạn đồng hành trên taskbar (cửa sổ trong suốt của Electron) ---- */
+/* ---- Sân khấu trên taskbar (cửa sổ trong suốt của Electron) ---- */
 html.tb-root,
 html.tb-root body,
 html.tb-root #root {
@@ -548,15 +837,27 @@ html.tb-root #root {
   overflow: hidden;
   height: 100%;
 }
-.tb-pet {
+.tb-stage {
+  position: relative;
   height: 100vh;
+  user-select: none;
+}
+.tb-slot {
+  position: absolute;
+  bottom: 2px;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-  -webkit-app-region: drag;
-  user-select: none;
+  gap: 1px;
+  transition: left 0.12s linear;
+}
+.tb-stage .pet-art {
+  -webkit-app-region: no-drag;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+.tb-stage .pet-art.tap:active {
+  transform: scale(0.94);
 }
 .tb-bubble {
   -webkit-app-region: no-drag;
@@ -570,8 +871,9 @@ html.tb-root #root {
   line-height: 1.35;
   text-align: center;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  max-width: 142px;
+  max-width: 150px;
   position: relative;
+  animation: tb-pop 0.25s ease-out;
 }
 .tb-bubble::after {
   content: '';
@@ -594,25 +896,29 @@ html.tb-root #root {
   background: #6f7382;
   border-top-color: #6f7382;
 }
+.tb-bubble.chat {
+  background: #ff8fa8;
+  border-top-color: #ff8fa8;
+  font-size: 12px;
+  padding: 1px 7px;
+}
 .tb-bubble small {
   display: block;
   font-size: 10px;
   font-weight: 500;
   opacity: 0.9;
-  max-width: 124px;
+  max-width: 132px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tb-body {
-  -webkit-app-region: no-drag;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  line-height: 0;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
-}
-.tb-body:active {
-  transform: scale(0.94);
+@keyframes tb-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }

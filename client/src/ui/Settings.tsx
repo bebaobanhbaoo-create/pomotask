@@ -12,6 +12,7 @@ import { refreshIdle } from '@/timer/timerStore';
 import { ALL_SMART_LISTS } from '@/core/lists';
 import type { SmartListId } from '@/core/types';
 import { THEMES, TIMER_BACKGROUNDS } from '@/data/defaults';
+import { DIFFICULTY_LABEL, type Difficulty } from '@/core/pet/config';
 import { t, type Key } from '@/i18n';
 import { Modal, Segmented, Switch } from './common';
 import { AccountPanel } from './Account';
@@ -121,6 +122,15 @@ function General() {
       <Row label={t('pet')}>
         <Switch on={st.featurePet} onChange={(v) => void updateSettings({ featurePet: v })} label={t('pet')} />
       </Row>
+      {st.featurePet && (
+        <Row label={t('pet_difficulty')} hint={t('pet_difficulty_hint')}>
+          <select className="select" value={st.petDifficulty} onChange={(e) => void updateSettings({ petDifficulty: e.target.value as Difficulty })}>
+            {(['harsh', 'normal', 'easy'] as Difficulty[]).map((d) => (
+              <option key={d} value={d}>{DIFFICULTY_LABEL[d]}</option>
+            ))}
+          </select>
+        </Row>
+      )}
       <Row label={t('group')}>
         <Switch on={st.featureGroup} onChange={(v) => void updateSettings({ featureGroup: v })} label={t('group')} />
       </Row>

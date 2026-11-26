@@ -1,79 +1,104 @@
 /**
- * Pet artwork. The characters are illustrations in `public/pets` (cut out of the
- * reference sheet by scripts/pet_art.py), with small drawn overlays for mood.
+ * Pet artwork: illustrated characters from `public/pets`, brought to life with
+ * CSS. Every mood has its own motion (breathing, hopping, nodding while
+ * eating…) plus little particles, so the same picture reads as alive.
  */
-import type { PetId, Pose } from '@/core/pet/config';
+import { memo } from 'react';
+import type { PetId } from '@/core/pet/config';
 
-/** 0 = hạt/trứng, 1 = dạng cơ bản, 2 = dạng giữa, 3 = dạng cuối. */
-export type Form = 0 | 1 | 2 | 3;
-
-export const formSrc = (pet: PetId, form: Form) => `./pets/${pet}-f${form}.png`;
-/** Large hero portrait of the base form. */
-export const heroSrc = (pet: PetId) => `./pets/${pet}.png`;
+/** 1 = baby, 2 = young, 3 = adult, 4 = legendary. */
+export type Form = 1 | 2 | 3 | 4;
+export type Mood = 'idle' | 'happy' | 'focus' | 'sleep' | 'sad' | 'eat' | 'walk' | 'cheer' | 'talk';
 
 export interface ArtProps {
   pet: PetId;
-  /** Growth stage 0–2 → base, middle, final form. */
+  /** Growth level 0–2 → forms 2, 3, 4. */
   stage?: 0 | 1 | 2;
-  /** Use an exact form image instead of the growth stage. */
+  /** Exact form, overriding the growth level (cards use this). */
   form?: Form;
-  pose?: Pose;
+  mood?: Mood;
+  /** Wear the legendary costume (form 4). */
   skin?: boolean;
   size?: number;
-  /** Use the big hero illustration when showing the base form. */
-  hero?: boolean;
+  /** Face left instead of right. */
+  flip?: boolean;
   animate?: boolean;
   className?: string;
+  /** Seconds of delay so a group of pets doesn't move in lockstep. */
+  phase?: number;
+  onClick?: () => void;
+  title?: string;
 }
 
-export function petImage({ pet, stage = 0, form, skin, hero }: Pick<ArtProps, 'pet' | 'stage' | 'form' | 'skin' | 'hero'>): string {
-  if (form !== undefined) return formSrc(pet, form);
-  if (skin) return formSrc(pet, 3);
-  const f: Form = stage === 2 ? 3 : stage === 1 ? 2 : 1;
-  return hero && f === 1 ? heroSrc(pet) : formSrc(pet, f);
+export const formSrc = (pet: PetId, form: Form) => `./pets/${pet}-f${form}.png`;
+
+export function petForm(stage: 0 | 1 | 2 = 0, form?: Form, skin?: boolean): Form {
+  if (form) return form;
+  if (skin) return 4;
+  return (stage + 2) as Form;
 }
 
-/** Mood overlay: zzz while asleep, a sweat drop when hungry, sparkles when happy. */
-function Mood({ pose, size }: { pose: Pose; size: number }) {
-  if (pose === 'sleep')
+/** Small drawn extras that sell the mood. */
+function Particles({ mood }: { mood: Mood }) {
+  if (mood === 'sleep')
     return (
-      <svg className="pet-mood" viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
-        <text x="70" y="26" fontSize="15" fontWeight="700" fill="#7b8398" className="z1">z</text>
-        <text x="83" y="14" fontSize="11" fontWeight="700" fill="#7b8398" className="z2">z</text>
-      </svg>
+      <span className="pt zzz" aria-hidden="true">
+        <i>z</i>
+        <i>z</i>
+        <i>z</i>
+      </span>
     );
-  if (pose === 'sad')
+  if (mood === 'sad')
     return (
-      <svg className="pet-mood" viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
-        <path d="M74 20 q5 9 0 12 a4.2 4.2 0 0 1 -5 -6 z" fill="#7cc5ea" className="drop" />
-      </svg>
+      <span className="pt drop" aria-hidden="true">
+        <i />
+      </span>
     );
-  if (pose === 'happy')
+  if (mood === 'happy' || mood === 'cheer')
     return (
-      <svg className="pet-mood" viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
-        {[
-          [18, 18, 4],
-          [82, 24, 3],
-          [74, 10, 2.4],
-        ].map(([x, y, r], i) => (
-          <path
-            key={i}
-            className={'spark s' + i}
-            d={`M${x} ${y - r * 2} l${r * 0.55} ${r * 1.45} l${r * 1.45} ${r * 0.55} l${-r * 1.45} ${r * 0.55} l${-r * 0.55} ${r * 1.45} l${-r * 0.55} ${-r * 1.45} l${-r * 1.45} ${-r * 0.55} l${r * 1.45} ${-r * 0.55} z`}
-            fill="#ffd36b"
-          />
-        ))}
-      </svg>
+      <span className="pt spark" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+    );
+  if (mood === 'eat')
+    return (
+      <span className="pt crumbs" aria-hidden="true">
+        <i />
+        <i />
+      </span>
+    );
+  if (mood === 'focus')
+    return (
+      <span className="pt sweat" aria-hidden="true">
+        <i />
+      </span>
     );
   return null;
 }
 
-export function PetArt({ pet, stage = 0, form, pose = 'idle', skin = false, size = 96, hero = false, animate = false, className }: ArtProps) {
-  const src = petImage({ pet, stage, form, skin, hero });
+export const PetArt = memo(function PetArt({
+  pet,
+  stage = 0,
+  form,
+  mood = 'idle',
+  skin = false,
+  size = 96,
+  flip = false,
+  animate = false,
+  className,
+  phase = 0,
+  onClick,
+  title,
+}: ArtProps) {
+  const src = formSrc(pet, petForm(stage, form, skin));
+  const style = { width: size, height: size, ...(phase ? { ['--phase' as string]: `-${phase}s` } : {}) } as React.CSSProperties;
+  const Tag = onClick ? 'button' : 'span';
   return (
-    <span className={(className ? className + ' ' : '') + 'pet-art' + (animate ? ' anim' : '') + (pose === 'sad' ? ' dim' : '')} style={{ width: size, height: size }}>
-      <img src={src} alt={pet} width={size} height={size} draggable={false} loading="lazy" />
-      <Mood pose={pose} size={size} />
-    </span>
+    <Tag className={[className, 'pet-art', animate ? 'anim' : '', flip ? 'flip' : '', onClick ? 'tap' : ''].filter(Boolean).join(' ')} style={style} data-mood={mood} onClick={onClick} title={title} aria-label={onClick ? (title ?? pet) : undefined}>
+      <img className="pet-img" src={src} alt={onClick ? '' : pet} width={size} height={size} draggable={false} />
+      <Particles mood={mood} />
+    </Tag>
   );
-}
+});

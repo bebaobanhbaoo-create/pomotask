@@ -23,6 +23,7 @@ interface NativeDesktop {
   setTaskbarPet?(on: boolean): void;
   onPetState?(cb: (s: Record<string, unknown>) => void): void;
   petReady?(): void;
+  petInteractive?(on: boolean): void;
   petAction?(cmd: 'toggle' | 'open' | 'menu'): void;
 }
 

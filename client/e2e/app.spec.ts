@@ -8,6 +8,21 @@ async function addTask(page: Page, name: string) {
   await expect(page.locator('.task-row .name', { hasText: name })).toBeVisible();
 }
 
+/** Notes as they are stored locally, for checking that a save really landed. */
+async function storedNotes(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res) => {
+      const q = indexedDB.open('pomotask');
+      q.onsuccess = () => res(q.result);
+    });
+    const rows = await new Promise<{ note?: string }[]>((r) => {
+      const q = db.transaction('tasks').objectStore('tasks').getAll();
+      q.onsuccess = () => r(q.result);
+    });
+    return rows.map((t) => t.note ?? '');
+  });
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Hôm nay' })).toBeVisible();
@@ -41,6 +56,8 @@ test('task detail: rename, priority, subtask, note', async ({ page }) => {
   await expect(page.locator('.task-row', { hasText: 'Nhiệm vụ B' })).toContainText('0/1');
   await detail.getByPlaceholder('Thêm ghi chú…').fill('ghi chú');
   await page.locator('.main-title h1').click(); // blur saves
+  // Saving is asynchronous: wait for it to reach the database before reloading.
+  await expect.poll(() => storedNotes(page)).toContain('ghi chú');
   await page.reload();
   await page.locator('.task-row .name', { hasText: 'Nhiệm vụ B' }).click();
   await expect(page.getByLabel('task detail').getByPlaceholder('Thêm ghi chú…')).toHaveValue('ghi chú');

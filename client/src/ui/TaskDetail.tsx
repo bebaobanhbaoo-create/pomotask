@@ -41,6 +41,13 @@ function DetailInner({ task }: { task: Task }) {
 
   useEffect(() => setName(task.name), [task.name]);
   useEffect(() => setNote(task.note), [task.note]);
+  // Save the note while typing, not only on blur, so closing or reloading never loses it.
+  useEffect(() => {
+    if (note === task.note) return;
+    const id = setTimeout(() => void set({ note }), 150);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note, task.note]);
   // Auto-grow the title so long names wrap instead of being cut off.
   const titleRef = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {

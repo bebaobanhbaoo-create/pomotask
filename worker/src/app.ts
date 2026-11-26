@@ -268,7 +268,7 @@ route('PUT', '/pet', async ({ body, env, uid }) => {
     'INSERT INTO pets (user_id, updated_at, cards, data) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated_at = excluded.updated_at, cards = excluded.cards, data = excluded.data',
     id,
     now,
-    collection(merged, now).distinct,
+    collection(merged).distinct,
     JSON.stringify(merged),
   );
   return { updatedAt: now, state: merged };

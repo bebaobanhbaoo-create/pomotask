@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS, CARD_BY_ID, ECONOMY as E, PETS, PET_CARD, RARITIES } from './config';
+import { CARDS, CARD_BY_ID, CARE, ECONOMY as E, PETS, PET_CARD, RARITIES, type PetId } from './config';
+import { coinsAfterStarving, computeCare, foodAvailable, type CareEvent } from './care';
+import { dayKey } from '../dates';
 import {
   collection,
   craftCost,
@@ -115,12 +117,6 @@ describe('collection and wallet', () => {
     expect(collection(m).distinct).toBe(2);
   });
 
-  it('feeding fills hunger and it drains over time', () => {
-    const now = Date.now();
-    const col = collection(st(ev({ id: 'f', at: now - 5 * 3_600_000, kind: 'feed', pet: 'tomi' })), now);
-    expect(col.care.tomi.hunger).toBe(100 - 5 * E.hungerPerHour);
-  });
-
   it('only an owned pet can be selected', () => {
     expect(collection(st(ev({ id: 's', kind: 'select', pet: 'sora' }))).activePet).toBe('tomi');
     expect(collection(st(ev({ id: 'p', kind: 'pack', pack: 'bronze', paid: 'coins', cards: [PET_CARD.sora!] }), ev({ id: 's', at: 2, kind: 'select', pet: 'sora' }))).activePet).toBe('sora');
@@ -181,5 +177,103 @@ describe('set progress', () => {
     const col = collection({ events: [{ id: 'p', at: 1, kind: 'pack', pack: 'bronze', paid: 'coins', cards: ['tomi-seed', 'tomi-water'] }] });
     const tomi = setProgress(col).find((x) => x.pet === 'tomi')!;
     expect(tomi).toEqual({ pet: 'tomi', have: 2, total: 6 });
+  });
+});
+
+describe('raising a pet (harsh)', () => {
+  const H = 3_600_000;
+  const DAY = 24 * H;
+  const t0 = new Date('2026-11-01T08:00').getTime();
+  const R = CARE.harsh;
+  const days = (n: number) => new Set(Array.from({ length: n }, (_, i) => dayKey(t0 + i * DAY)));
+  const run = (events: CareEvent[], now: number, focus = days(60)) => computeCare({ events, focusDays: focus, firstDay: dayKey(t0), now, difficulty: 'harsh' });
+  const feeds = (pet: PetId, from: number, n: number, gap = H) => Array.from({ length: n }, (_, i) => ({ at: from + i * gap, kind: 'feed' as const, pet }));
+
+  it('starts with a part-full pet that has no points', () => {
+    const c = run([{ at: t0, kind: 'unlock', pet: 'tomi' }], t0).pets.tomi;
+    expect(c.hunger).toBe(R.startHunger);
+    expect(c.points).toBe(0);
+    expect(c.level).toBe(0);
+  });
+
+  it('feeding raises points and fullness, and levels the pet up', () => {
+    const need = Math.ceil(R.levelUp[1] / R.feedPoints);
+    // Spread over enough days that the daily cap does not bite.
+    const ev: CareEvent[] = [{ at: t0, kind: 'unlock', pet: 'tomi' }];
+    for (let i = 0; i < need; i++) ev.push({ at: t0 + Math.floor(i / R.dailyFeedCap) * DAY + (i % R.dailyFeedCap) * H, kind: 'feed', pet: 'tomi' });
+    const end = ev[ev.length - 1].at + 60_000;
+    const c = run(ev, end).pets.tomi;
+    expect(c.points).toBeGreaterThanOrEqual(R.levelUp[1]);
+    expect(c.level).toBe(1);
+    expect(c.hunger).toBeGreaterThan(0);
+  });
+
+  it('only the first portions of a day count for points', () => {
+    const ev = [{ at: t0, kind: 'unlock' as const, pet: 'tomi' as PetId }, ...feeds('tomi', t0, R.dailyFeedCap + 4, 60_000)];
+    const c = run(ev, t0 + 10 * 60_000).pets.tomi;
+    expect(c.points).toBe(R.dailyFeedCap * R.feedPoints);
+    expect(c.fedToday).toBe(R.dailyFeedCap + 4);
+  });
+
+  it('empties in under a day and then eats into the points', () => {
+    const ev: CareEvent[] = [{ at: t0, kind: 'unlock', pet: 'tomi' }, ...feeds('tomi', t0, R.dailyFeedCap)];
+    const fed = run(ev, t0 + R.dailyFeedCap * H).pets.tomi;
+    const hungry = run(ev, t0 + 2 * DAY).pets.tomi;
+    expect(hungry.hunger).toBe(0);
+    expect(hungry.starving).toBe(true);
+    expect(hungry.points).toBeLessThan(fed.points);
+  });
+
+  it('takes a form back when the pet is left alone (and never drops below the first)', () => {
+    const ev: CareEvent[] = [{ at: t0, kind: 'unlock', pet: 'tomi' }];
+    for (let i = 0; i < 20; i++) ev.push({ at: t0 + Math.floor(i / R.dailyFeedCap) * DAY + (i % R.dailyFeedCap) * H, kind: 'feed', pet: 'tomi' });
+    const grown = run(ev, t0 + 3 * DAY).pets.tomi;
+    expect(grown.level).toBe(1);
+    const abandoned = run(ev, t0 + 10 * DAY, days(3)).pets.tomi;
+    expect(abandoned.level).toBe(0);
+    expect(abandoned.points).toBe(0);
+  });
+
+  it('an auto feeder protects the pet for three days', () => {
+    const ev: CareEvent[] = [{ at: t0, kind: 'unlock', pet: 'tomi' }, ...feeds('tomi', t0, 6), { at: t0 + 6 * H, kind: 'feeder', pet: 'tomi' }];
+    const inside = run(ev, t0 + 2 * DAY).pets.tomi;
+    expect(inside.hunger).toBe(100);
+    expect(inside.starving).toBe(false);
+    const after = run(ev, t0 + 6 * DAY).pets.tomi;
+    expect(after.starving).toBe(true);
+  });
+
+  it('pets that are not the active one fall behind far more slowly', () => {
+    const ev: CareEvent[] = [
+      { at: t0, kind: 'unlock', pet: 'tomi' },
+      { at: t0, kind: 'unlock', pet: 'bong' },
+      ...feeds('tomi', t0, 3),
+      ...feeds('bong', t0, 3),
+      { at: t0 + 4 * H, kind: 'select', pet: 'tomi' },
+    ];
+    const r = run(ev, t0 + 20 * H);
+    expect(r.pets.bong.hunger).toBeGreaterThan(r.pets.tomi.hunger);
+  });
+
+  it('docks coins for the hours the active pet went hungry', () => {
+    const starving = { '2026-11-01': 24, '2026-11-02': 12 };
+    expect(coinsAfterStarving({ '2026-11-01': 100, '2026-11-02': 100, '2026-11-03': 100 }, starving, 'harsh')).toBe(Math.round(100 * 0.8 + 100 * 0.9 + 100));
+    expect(coinsAfterStarving({ '2026-11-01': 100 }, starving, 'easy')).toBe(100);
+  });
+
+  it('food comes from recent sessions and spoils', () => {
+    const now = t0 + 10 * DAY;
+    const ends = [now - 1 * H, now - 10 * H, now - 47 * H, now - 60 * H];
+    expect(foodAvailable(ends, [], now, 'harsh')).toBe(3);
+    expect(foodAvailable(ends, [now - 2 * H], now, 'harsh')).toBe(2);
+    expect(foodAvailable(ends, [now - 2 * H, now - 3 * H, now - 4 * H, now - 5 * H], now, 'harsh')).toBe(0);
+  });
+
+  it('easy mode drains slower, never docks coins and ignores idle days', () => {
+    const ev: CareEvent[] = [{ at: t0, kind: 'unlock', pet: 'tomi' }];
+    const after = (d: 'easy' | 'harsh') => computeCare({ events: ev, focusDays: new Set(), firstDay: dayKey(t0), now: t0 + 20 * H, difficulty: d }).pets.tomi;
+    expect(after('easy').hunger).toBeGreaterThan(after('harsh').hunger);
+    expect(CARE.easy.starvingCoinPenalty).toBe(0);
+    expect(CARE.easy.noFocusDayPenalty).toBe(0);
   });
 });

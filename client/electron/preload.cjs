@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('pomotaskDesktop', {
   setTaskbarPet: (on) => ipcRenderer.send('taskbar-pet', !!on),
   setPetState: (s) => ipcRenderer.send('pet-state', s),
   petReady: () => ipcRenderer.send('pet-ready'),
+  petInteractive: (on) => ipcRenderer.send('pet-interactive', !!on),
   petAction: (cmd) => PET_ACTIONS.has(cmd) && ipcRenderer.send('pet-action', cmd),
   onPetState: (cb) => ipcRenderer.on('pet-state', (_e, s) => cb(s)),
   onCommand: (cb) => {

@@ -6,11 +6,12 @@ import * as M from '@/core/timer';
 import { formatClock } from '@/core/dates';
 import { isDesktop, setLaunchAtLogin, setMiniMode, type DesktopCommand } from '@/platform/bridge';
 import { settings, updateSettings, useData } from '@/data/store';
+import type { PetId } from '@/core/pet/config';
 import { pauseTimer, resumeTimer, skipBreak, startBreak, startFocus, useTimer } from '@/timer/timerStore';
 import { askStop } from '@/ui/TimerScreen';
 import { useUI } from './ui';
 import { badgeFor, drawBadge } from './taskbarBadge';
-import { petStage } from '@/core/pet/engine';
+
 import { usePet } from '@/pet/petStore';
 import { setTaskbarPet } from '@/platform/bridge';
 
@@ -70,17 +71,14 @@ export function initDesktop() {
       lastBadge = bsig;
       d.setBadge(b ? { overlay: drawBadge(b, 32), tray: drawBadge(b, 32), description: state.display } : { overlay: null, tray: null, description: '' });
     }
-    // The taskbar companion mirrors the timer and the active pet.
+    // The taskbar stage mirrors the timer and every pet on show.
     if (d.setPetState) {
-      const { col } = usePet.getState();
-      const minutes = Math.round(Object.values(useData.getState().pomodoros).filter((p) => !p.deleted).reduce((a, p) => a + p.duration, 0) / 60);
-      const pet = col.activePet;
+      const { col, care } = usePet.getState();
+      const chosen = settings().taskbarPets.filter((id) => col.pets.includes(id as PetId));
+      const ids = (chosen.length ? chosen : [col.activePet]) as PetId[];
       const next = {
         ...state,
-        pet,
-        stage: petStage(minutes),
-        skin: !!col.skinOn[pet],
-        hungry: (col.care[pet]?.hunger ?? 100) < 25,
+        pets: ids.map((id) => ({ id, stage: care.pets[id]?.level ?? 0, skin: !!col.skinOn[id], hungry: (care.pets[id]?.hunger ?? 100) < 25, lead: id === col.activePet })),
       };
       const psig = JSON.stringify(next);
       if (psig !== lastPet) {

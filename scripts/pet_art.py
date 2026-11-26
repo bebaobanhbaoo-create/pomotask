@@ -1,11 +1,14 @@
 """
-Cut the pet artwork out of the reference sheet into transparent PNGs.
+Cut the pet artwork out of a character sheet into transparent PNGs.
 
-The sheet is a 3x2 grid of panels; each panel holds one big hero portrait and a
-row of four evolution icons. For every piece we drop the pastel background,
-keep only the character (largest connected blob), trim and save a square PNG.
+The sheet is a grid of cells; each cell holds one character in one form. The
+background is plain paper, so a flood fill from the cell border removes it; the
+largest remaining blob is the character, which is then trimmed and squared.
 
-    python scripts/pet_art.py path/to/sheet.webp [--out client/public/pets]
+    python scripts/pet_art.py sheet.webp [--out client/public/pets]
+
+Layout of the current sheet (8 columns x 3 rows): each row holds two
+characters, four forms each, left to right.
 """
 
 from __future__ import annotations
@@ -17,36 +20,43 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-PETS = ["tomi", "bong", "mochi", "lumi", "kai", "sora"]
-# Pale characters (Bông the cloud sheep) need a tighter background threshold.
-TUNE = {"bong": dict(tol=10, pale=False, keep_frac=0.02, soft_lo=6, soft_hi=26)}
-FORMS = ["f0", "f1", "f2", "f3"]  # baby -> legendary form
+# Row by row, left half then right half.
+ROWS = [("tomi", "bong"), ("mochi", "lumi"), ("kai", "sora")]
+FORMS = ["f1", "f2", "f3", "f4"]  # baby -> legendary
 
-# Fractions of one panel. Tuned to the reference sheet layout.
-HERO = (0.015, 0.02, 0.60, 0.73)
-ROW_Y = (0.715, 0.945)
-ROW_X = (0.02, 0.99)
+# Pale characters need a tighter background threshold or they dissolve.
+TUNE: dict[str, dict] = {"bong": dict(tol=10, pale=False, soft_lo=5, soft_hi=22, keep_frac=0.01)}
 
 
-def cut_background(img: Image.Image, tol: int = 26, keep_frac: float = 0.06, pale: bool = True, soft_lo: int = 10, soft_hi: int = 34) -> Image.Image | None:
-    """Make the pastel background transparent and keep the character only."""
+def cut_background(
+    img: Image.Image,
+    tol: int = 24,
+    keep_frac: float = 0.02,
+    pale: bool = True,
+    soft_lo: int = 9,
+    soft_hi: int = 30,
+) -> Image.Image | None:
+    """Make the paper transparent and keep the character only."""
     rgb = np.asarray(img.convert("RGB")).astype(np.int16)
     h, w, _ = rgb.shape
-    corners = np.array([rgb[0, 0], rgb[0, w - 1], rgb[h - 1, 0], rgb[h - 1, w - 1], rgb[2, w // 2]], dtype=np.int16)
+    corners = np.array(
+        [rgb[0, 0], rgb[0, w - 1], rgb[h - 1, 0], rgb[h - 1, w - 1], rgb[2, w // 2], rgb[h - 3, w // 2]],
+        dtype=np.int16,
+    )
     bg = np.zeros((h, w), dtype=bool)
     for c in corners:
         bg |= np.all(np.abs(rgb - c) <= tol, axis=2)
-    # Pale pixels usually belong to the paper — but not for white characters.
     if pale:
-        bg |= np.all(rgb > 243, axis=2)
-    # Only background connected to the border counts (keeps white highlights in eyes).
-    lab, n = ndimage.label(bg)
+        bg |= np.all(rgb > 244, axis=2)
+
+    # Only paper connected to the border counts, so white highlights inside the
+    # character (eyes, fur) stay opaque.
+    lab, _ = ndimage.label(bg)
     border = set(lab[0].tolist()) | set(lab[-1].tolist()) | set(lab[:, 0].tolist()) | set(lab[:, -1].tolist())
     border.discard(0)
     outside = np.isin(lab, list(border)) if border else np.zeros_like(bg)
 
-    fg = ~outside
-    fg = ndimage.binary_closing(fg, np.ones((3, 3)))
+    fg = ndimage.binary_closing(~outside, np.ones((3, 3)))
     lab, n = ndimage.label(fg)
     if n == 0:
         return None
@@ -54,66 +64,101 @@ def cut_background(img: Image.Image, tol: int = 26, keep_frac: float = 0.06, pal
     biggest = int(np.argmax(sizes)) + 1
     if sizes[biggest - 1] < fg.size * keep_frac:
         return None
-    mask = ndimage.binary_fill_holes(lab == biggest)
-    mask = ndimage.binary_closing(mask, np.ones((5, 5)))
+    mask = ndimage.binary_closing(ndimage.binary_fill_holes(lab == biggest), np.ones((5, 5)))
 
-    # Soft matte: the further a pixel is from the paper colour, the more opaque.
+    # Soft matte: the further from the paper colour, the more opaque, so wisps
+    # of fur and glow fade out instead of ending in a hard rectangle.
     dist = np.min(np.max(np.abs(rgb[:, :, None, :] - corners[None, None, :, :]), axis=3), axis=2).astype(np.float32)
     soft = np.clip((dist - soft_lo) / max(1, soft_hi - soft_lo), 0, 1)
-    alpha = (np.where(mask, np.maximum(soft, 0.35), soft) * 255).astype(np.uint8)
-    # Only around the character: everything far from it is fully transparent.
-    near = ndimage.binary_dilation(mask, np.ones((9, 9)))
-    alpha = np.where(near, alpha, 0)
+    alpha = np.where(mask, np.maximum(soft, 0.4), soft)
+    alpha = np.where(ndimage.binary_dilation(mask, np.ones((11, 11))), alpha, 0)
 
-    out = np.dstack([np.asarray(img.convert("RGB")), alpha])
-    res = Image.fromarray(out)
+    res = Image.fromarray(np.dstack([np.asarray(img.convert("RGB")), (alpha * 255).astype(np.uint8)]))
     box = res.getbbox()
     return res.crop(box) if box else None
 
 
-def square(img: Image.Image, size: int = 320, pad: float = 0.06) -> Image.Image:
+def square(img: Image.Image, size: int, pad: float = 0.05) -> Image.Image:
+    """Centre on a transparent square, feet near the bottom edge."""
     side = int(max(img.size) * (1 + pad * 2))
     canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-    canvas.paste(img, ((side - img.width) // 2, (side - img.height) // 2), img)
+    canvas.paste(img, ((side - img.width) // 2, side - img.height - int(side * pad)), img)
     return canvas.resize((size, size), Image.LANCZOS)
+
+
+def find_cells(sheet: Image.Image, rows: int = 3, cols: int = 8, search: int = 62) -> list[tuple[int, int, int, int]]:
+    """
+    Locate every character on the sheet, in reading order.
+
+    A rigid grid clips characters whose cape or wings overflow their cell, and
+    plain gap-finding merges neighbours that touch. So the grid is used only as
+    a hint: each nominal boundary slides to the emptiest column near it, and
+    each cell is then trimmed to its own ink.
+    """
+    rgb = np.asarray(sheet.convert("RGB")).astype(np.int16)
+    paper = np.array(rgb[2, 2], dtype=np.int16)
+    fg = ndimage.binary_opening(~np.all(np.abs(rgb - paper) <= 18, axis=2), np.ones((3, 3)))
+    band = sheet.height // rows
+    out: list[tuple[int, int, int, int]] = []
+    for r in range(rows):
+        strip = fg[r * band : (r + 1) * band]
+        profile = strip.sum(axis=0)
+        cuts = [0]
+        for k in range(1, cols):
+            nominal = round(k * sheet.width / cols)
+            lo, hi = max(cuts[-1] + 20, nominal - search), min(sheet.width - 20, nominal + search)
+            cuts.append(lo + int(np.argmin(profile[lo:hi])) if hi > lo else nominal)
+        cuts.append(sheet.width)
+        for k in range(cols):
+            x0, x1 = cuts[k], cuts[k + 1]
+            cell = strip[:, x0:x1]
+            xs = np.where(cell.sum(axis=0) > 1)[0]
+            ys = np.where(cell.sum(axis=1) > 1)[0]
+            if not len(xs) or not len(ys):
+                out.append((x0, r * band, x1, (r + 1) * band))
+                continue
+            out.append((x0 + int(xs[0]), r * band + int(ys[0]), x0 + int(xs[-1]) + 1, r * band + int(ys[-1]) + 1))
+    return out
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("sheet")
     ap.add_argument("--out", default="client/public/pets")
-    ap.add_argument("--cols", type=int, default=3)
-    ap.add_argument("--rows", type=int, default=2)
+    ap.add_argument("--size", type=int, default=320)
     args = ap.parse_args()
 
     sheet = Image.open(args.sheet).convert("RGB")
-    pw, ph = sheet.width // args.cols, sheet.height // args.rows
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    for i, pet in enumerate(PETS):
-        px, py = (i % args.cols) * pw, (i // args.cols) * ph
-        panel = sheet.crop((px, py, px + pw, py + ph))
+    names = [f"{pet}-{form}" for pair in ROWS for pet in pair for form in FORMS]
+    # Reading order on the sheet: row by row, left character's four forms then
+    # the right character's four.
+    order = []
+    for pair in ROWS:
+        for pet in pair:
+            order.extend(f"{pet}-{form}" for form in FORMS)
+    reading = []
+    for r in range(len(ROWS)):
+        left, right = ROWS[r]
+        reading.extend(f"{left}-{f}" for f in FORMS)
+        reading.extend(f"{right}-{f}" for f in FORMS)
 
-        hero = panel.crop((int(HERO[0] * pw), int(HERO[1] * ph), int(HERO[2] * pw), int(HERO[3] * ph)))
-        tune = TUNE.get(pet, {})
-        cut = cut_background(hero, **{"keep_frac": 0.06, **tune})
+    boxes = find_cells(sheet)
+    if len(boxes) != len(reading):
+        print(f"!! found {len(boxes)} characters, expected {len(reading)}")
+    pad = 6
+    for name, (x0, y0, x1, y1) in zip(reading, boxes):
+        cell = sheet.crop((max(0, x0 - pad), max(0, y0 - pad), min(sheet.width, x1 + pad), min(sheet.height, y1 + pad)))
+        pet = name.split("-")[0]
+        cut = cut_background(cell, **TUNE.get(pet, {}))
         if cut is None:
-            print(f"!! {pet}: hero not found")
-        else:
-            square(cut, 384).save(out / f"{pet}.png")
-
-        y0, y1 = int(ROW_Y[0] * ph), int(ROW_Y[1] * ph)
-        x0, x1 = int(ROW_X[0] * pw), int(ROW_X[1] * pw)
-        step = (x1 - x0) / 4
-        for j, form in enumerate(FORMS):
-            cell = panel.crop((int(x0 + j * step), y0, int(x0 + (j + 1) * step), y1))
-            c = cut_background(cell, **{"tol": 30, "keep_frac": 0.03, **tune})
-            if c is None:
-                print(f"!! {pet}-{form}: not found")
-                continue
-            square(c, 192).save(out / f"{pet}-{form}.png")
-    print("saved to", out.resolve())
+            print(f"!! {name}: not found")
+            continue
+        square(cut, args.size).save(out / f"{name}.png")
+    print(f"saved {len(boxes)} to", out.resolve())
+    assert names  # names kept for reference
 
 
 if __name__ == "__main__":

@@ -1,33 +1,44 @@
 /**
- * The companion window that stands on the Windows taskbar: the active pet plus
- * a bubble with the time left, always visible without hovering. It is a plain
- * renderer — all state arrives over IPC, so it touches neither the database nor
- * the network.
+ * The companion stage that sits on the Windows taskbar.
+ *
+ * It is its own window and its own tiny app: no database, no network. The main
+ * window pushes the timer and the chosen pets over IPC; everything here is
+ * presentation — the pets wander across the stage, bump into each other, chat,
+ * and show the time left in a bubble so it is readable without hovering.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { PetId, Pose } from '@/core/pet/config';
-import { PetArt } from './PetArt';
+import type { PetId } from '@/core/pet/config';
+import { PetArt, type Mood } from './PetArt';
 import './pet.css';
 
-export interface TaskbarPetState {
-  pet: PetId;
+export interface StagePet {
+  id: PetId;
+  /** Growth level 0–2. */
   stage: 0 | 1 | 2;
   skin: boolean;
+  hungry: boolean;
+  /** The pet the timer belongs to; it carries the bubble. */
+  lead?: boolean;
+}
+
+export interface TaskbarPetState {
+  pets: StagePet[];
   phase: 'idle' | 'work' | 'workDone' | 'shortBreak' | 'longBreak';
   running: boolean;
   display: string;
   task: string;
-  hungry: boolean;
 }
 
-const DEFAULT: TaskbarPetState = { pet: 'tomi', stage: 0, skin: false, phase: 'idle', running: false, display: '', task: '', hungry: false };
+const DEFAULT: TaskbarPetState = { pets: [{ id: 'tomi', stage: 0, skin: false, hungry: false, lead: true }], phase: 'idle', running: false, display: '', task: '' };
 
-export function poseFor(s: TaskbarPetState): Pose {
-  if (s.phase === 'workDone') return 'happy';
+/** How the lead pet behaves, from the timer. */
+export function moodFor(s: TaskbarPetState, pet: StagePet): Mood {
+  if (pet.hungry) return 'sad';
+  if (!pet.lead) return 'idle';
+  if (s.phase === 'workDone') return 'cheer';
   if (s.phase === 'shortBreak' || s.phase === 'longBreak') return s.running ? 'happy' : 'idle';
   if (s.phase === 'work') return s.running ? 'focus' : 'idle';
-  if (s.hungry) return 'sad';
   return 'sleep';
 }
 
@@ -38,26 +49,162 @@ export function bubbleFor(s: TaskbarPetState): { text: string; tone: 'work' | 'b
   return { text: s.display || '', tone: s.running ? tone : 'idle' };
 }
 
-export function TaskbarPet() {
+// ---------------------------------------------------------------- wandering
+
+interface Walker {
+  /** 0–1 across the stage. */
+  x: number;
+  dir: 1 | -1;
+  state: 'stand' | 'walk';
+  /** ms left in the current state. */
+  left: number;
+  /** Time left greeting the pet next door. */
+  greet: number;
+}
+
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+/**
+ * Each pet strolls inside its own lane, so they never stand on top of one
+ * another; when two neighbours reach the fence between their lanes they turn
+ * and greet each other.
+ */
+function useWander(pets: StagePet[], busy: boolean, leadId?: PetId) {
+  const [, tick] = useState(0);
+  const walkers = useRef(new Map<PetId, Walker>());
+  const n = pets.length;
+
+  useEffect(() => {
+    const m = walkers.current;
+    pets.forEach((p, i) => {
+      if (!m.has(p.id)) m.set(p.id, { x: (i + 0.5) / pets.length, dir: i % 2 ? -1 : 1, state: 'stand', left: rand(700, 2400), greet: 0 });
+    });
+    for (const id of [...m.keys()]) if (!pets.some((p) => p.id === id)) m.delete(id);
+  }, [pets]);
+
+  useEffect(() => {
+    const STEP = 110;
+    const lane = 1 / Math.max(1, n);
+    const margin = Math.min(0.1, lane * 0.28);
+    const t = setInterval(() => {
+      const m = walkers.current;
+      const order = pets.map((p) => p.id);
+      for (const [id, w] of m) {
+        const i = Math.max(0, order.indexOf(id));
+        const lo = i * lane + margin;
+        const hi = (i + 1) * lane - margin;
+        w.left -= STEP;
+        if (w.greet > 0) w.greet -= STEP;
+        // A pet whose lane moved (one joined or left) walks back into it.
+        if (w.x < lo - 0.004 || w.x > hi + 0.004) {
+          w.dir = w.x < lo ? 1 : -1;
+          w.state = 'walk';
+          w.greet = 0;
+          w.x = Math.min(hi, Math.max(lo, w.x + w.dir * 0.014));
+          continue;
+        }
+        if (w.state === 'walk' && w.greet <= 0) {
+          w.x += w.dir * 0.009;
+          if (w.x <= lo) {
+            w.x = lo;
+            w.dir = 1;
+          }
+          if (w.x >= hi) {
+            w.x = hi;
+            w.dir = -1;
+          }
+        }
+        if (w.left <= 0 && w.greet <= 0) {
+          // The pet the timer belongs to keeps still while it runs.
+          const walk = busy && id === leadId ? false : Math.random() < 0.5;
+          w.state = walk ? 'walk' : 'stand';
+          w.left = walk ? rand(900, 2200) : rand(1500, 4200);
+          if (Math.random() < 0.4) w.dir = w.dir === 1 ? -1 : 1;
+        }
+      }
+      // Neighbours that both reached the fence between their lanes say hello.
+      for (let i = 0; i + 1 < order.length; i++) {
+        const a = m.get(order[i]);
+        const b = m.get(order[i + 1]);
+        if (!a || !b || a.greet > 0 || b.greet > 0) continue;
+        const fence = (i + 1) * lane;
+        if (fence - a.x < lane * 0.34 && b.x - fence < lane * 0.34 && Math.random() < 0.22) {
+          a.greet = b.greet = 2600;
+          a.state = b.state = 'stand';
+          a.left = 2600;
+          b.left = 2600;
+          a.dir = 1;
+          b.dir = -1;
+        }
+      }
+      tick((v) => v + 1);
+    }, 110);
+    return () => clearInterval(t);
+  }, [busy, leadId, n, pets]);
+
+  return walkers.current;
+}
+
+// ---------------------------------------------------------------- stage
+
+export function TaskbarStage() {
   const [s, setS] = useState<TaskbarPetState>(DEFAULT);
   useEffect(() => {
     const d = window.pomotaskDesktop;
-    d?.onPetState?.((next) => setS({ ...DEFAULT, ...next }));
+    d?.onPetState?.((next) => setS({ ...DEFAULT, ...(next as unknown as TaskbarPetState) }));
     d?.petReady?.();
+    // The window lies over a strip of taskbar: let clicks through unless the
+    // cursor is actually on a pet, so the taskbar underneath keeps working.
+    let over = false;
+    const move = (e: MouseEvent) => {
+      const hit = !!(document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('.pet-art, .tb-bubble');
+      if (hit !== over) {
+        over = hit;
+        d?.petInteractive?.(hit);
+      }
+    };
+    const leave = () => {
+      if (over) {
+        over = false;
+        d?.petInteractive?.(false);
+      }
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseleave', leave);
+    return () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseleave', leave);
+    };
   }, []);
+  const pets = s.pets.length ? s.pets : DEFAULT.pets;
+  const busy = s.phase !== 'idle' && s.running;
+  const lead = pets.find((p) => p.lead) ?? pets[0];
+  const walkers = useWander(pets, busy, lead?.id);
   const bubble = bubbleFor(s);
   const send = (cmd: 'toggle' | 'open' | 'menu') => window.pomotaskDesktop?.petAction?.(cmd);
+  const phases = useMemo(() => Object.fromEntries(pets.map((p, i) => [p.id, i * 0.37])), [pets]);
+
   return (
-    <div className="tb-pet" onDoubleClick={() => send('open')} onContextMenu={(e) => (e.preventDefault(), send('menu'))} title={s.task || 'Pomotask'}>
-      {bubble && (
-        <div className={'tb-bubble ' + bubble.tone}>
-          {bubble.text}
-          {s.task && <small>{s.task}</small>}
-        </div>
-      )}
-      <button className="tb-body" onClick={() => send('toggle')} aria-label="Pomotask">
-        <PetArt pet={s.pet} stage={s.stage} skin={s.skin} pose={poseFor(s)} size={56} animate />
-      </button>
+    <div className="tb-stage" onDoubleClick={() => send('open')} onContextMenu={(e) => (e.preventDefault(), send('menu'))}>
+      {pets.map((p) => {
+        const w = walkers.get(p.id);
+        const x = w ? w.x : 0.5;
+        const greeting = (w?.greet ?? 0) > 0;
+        const mood: Mood = greeting ? 'talk' : w?.state === 'walk' ? 'walk' : moodFor(s, p);
+        const isLead = p.id === lead?.id;
+        return (
+          <div key={p.id} className="tb-slot" style={{ left: `${x * 100}%` }}>
+            {isLead && bubble && (
+              <div className={'tb-bubble ' + bubble.tone}>
+                {bubble.text}
+                {s.task && <small>{s.task}</small>}
+              </div>
+            )}
+            {greeting && !(isLead && bubble) && <div className="tb-bubble chat">♥</div>}
+            <PetArt pet={p.id} stage={p.stage} skin={p.skin} mood={mood} size={70} animate flip={w?.dir === -1} phase={phases[p.id] ?? 0} onClick={() => send('toggle')} title={p.id} />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -65,5 +212,5 @@ export function TaskbarPet() {
 /** Mounted by main.tsx when the window is opened with #pet. */
 export function mountTaskbarPet() {
   document.documentElement.classList.add('tb-root');
-  createRoot(document.getElementById('root')!).render(<TaskbarPet />);
+  createRoot(document.getElementById('root')!).render(<TaskbarStage />);
 }

@@ -50,12 +50,103 @@ export const ECONOMY = {
     { cards: 20, reward: { dust: 300 } },
     { cards: 30, reward: { gold: 1 } },
   ] as { cards: number; reward: { silver?: number; gold?: number; dust?: number } }[],
-  /** Pet care. */
-  hungerPerHour: 4,
-  feedAmount: 30,
-  /** Focus minutes with a pet active needed for its next form. */
-  stageMinutes: [0, 600, 2400],
+  /** Buys 3 days of fullness so a trip doesn't cost the pet its form. */
+  feederCost: 500,
+  feederHours: 72,
 };
+
+export type Difficulty = 'easy' | 'normal' | 'harsh';
+
+/**
+ * Raising a pet. Feeding is what levels it up — and neglect takes levels back.
+ * Food comes from finished pomodoros and spoils, so it cannot be hoarded.
+ */
+export interface CareRules {
+  /** Fullness lost per hour while the pet is the active one. */
+  hungerPerHour: number;
+  /** Care points lost per hour once fullness is empty. */
+  pointsPerHourStarving: number;
+  /** One portion of food. */
+  feedHunger: number;
+  feedPoints: number;
+  /** Portions a day that still give points (no catching up in one sitting). */
+  dailyFeedCap: number;
+  /** Points needed to reach form 2 and 3. */
+  levelUp: [number, number, number];
+  /** Falling under this takes the form away (a gap, so it cannot flicker). */
+  levelDown: [number, number, number];
+  /** Points lost for a day with no focus at all. */
+  noFocusDayPenalty: number;
+  /** Pets that are neither active nor on display run this much slower. */
+  idleFactor: number;
+  /** Extra hunger for a pet standing on the taskbar (1.5 = half again). */
+  shownFactor: number;
+  /** A pomodoro's food is gone after this long. */
+  foodExpiryHours: number;
+  /** Coins lost while the active pet is starving (0.2 = 20%). */
+  starvingCoinPenalty: number;
+  /** Fullness a pet starts with when it is unlocked. */
+  startHunger: number;
+  /** The pet sleeps between these hours: no hunger, no losses. */
+  nightFrom: number;
+  nightTo: number;
+}
+
+export const CARE: Record<Difficulty, CareRules> = {
+  harsh: {
+    hungerPerHour: 6,
+    pointsPerHourStarving: 2,
+    feedHunger: 40,
+    feedPoints: 8,
+    dailyFeedCap: 6,
+    levelUp: [0, 150, 600],
+    levelDown: [0, 120, 480],
+    noFocusDayPenalty: 20,
+    idleFactor: 1 / 3,
+    shownFactor: 1.6,
+    foodExpiryHours: 48,
+    starvingCoinPenalty: 0.2,
+    startHunger: 80,
+    nightFrom: 22,
+    nightTo: 8,
+  },
+  normal: {
+    hungerPerHour: 4,
+    pointsPerHourStarving: 1,
+    feedHunger: 45,
+    feedPoints: 10,
+    dailyFeedCap: 8,
+    levelUp: [0, 120, 480],
+    levelDown: [0, 100, 440],
+    noFocusDayPenalty: 10,
+    idleFactor: 1 / 4,
+    shownFactor: 1.35,
+    foodExpiryHours: 72,
+    starvingCoinPenalty: 0.1,
+    startHunger: 90,
+    nightFrom: 21,
+    nightTo: 8,
+  },
+  easy: {
+    hungerPerHour: 3,
+    pointsPerHourStarving: 0.5,
+    feedHunger: 50,
+    feedPoints: 12,
+    dailyFeedCap: 10,
+    levelUp: [0, 100, 400],
+    levelDown: [0, 80, 360],
+    noFocusDayPenalty: 0,
+    idleFactor: 0,
+    shownFactor: 1,
+    foodExpiryHours: 168,
+    starvingCoinPenalty: 0,
+    startHunger: 100,
+    nightFrom: 20,
+    nightTo: 9,
+  },
+};
+
+export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: 'Dễ', normal: 'Thường', harsh: 'Khắc nghiệt' };
 
 export interface PetDef {
   id: PetId;

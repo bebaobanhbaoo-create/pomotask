@@ -3,8 +3,10 @@
  * plus the derived view (wallet, collection) the UI reads.
  */
 import { create } from 'zustand';
-import { ECONOMY as E, PACK_LABEL, PET_CARD, type PackKind, type PetId } from '@/core/pet/config';
+import { CARE, ECONOMY as E, PACK_LABEL, PET_CARD, type Difficulty, type PackKind, type PetId } from '@/core/pet/config';
+import { coinsAfterStarving, computeCare, foodAvailable, type CareResult } from '@/core/pet/care';
 import {
+  careEvents,
   collection,
   craftCost,
   earnings,
@@ -33,18 +35,37 @@ interface Store {
   state: PetState;
   col: Collection;
   purse: Wallet;
+  care: CareResult;
+  /** Portions of food in hand (one per recent finished pomodoro). */
+  food: number;
   /** Cards from the pack being opened, for the reveal animation. */
   opening: { pack: PackKind; cards: string[]; wishPick?: string } | null;
 }
 
-const derive = (state: PetState): Pick<Store, 'col' | 'purse'> => {
+const derive = (state: PetState): Pick<Store, 'col' | 'purse' | 'care' | 'food'> => {
   const col = collection(state);
   const s = useData.getState();
-  const e = earnings({ pomodoros: Object.values(s.pomodoros), tasks: Object.values(s.tasks), dailyGoalHours: settings().dailyGoalHours });
-  return { col, purse: wallet(e.total, freeTickets(e.days), col) };
+  const st = settings();
+  const difficulty: Difficulty = st.petDifficulty ?? 'harsh';
+  const pomos = Object.values(s.pomodoros).filter((p) => !p.deleted && !p.manual);
+  const e = earnings({ pomodoros: Object.values(s.pomodoros), tasks: Object.values(s.tasks), dailyGoalHours: st.dailyGoalHours });
+  const startedAt = pomos.length ? Math.min(...pomos.map((p) => p.start)) : Date.now();
+  const shown = (st.taskbarPets ?? []).filter((id): id is PetId => col.pets.includes(id as PetId));
+  const care = computeCare({ events: careEvents(state, col, startedAt), focusDays: e.focusDays, firstDay: e.firstDay ?? undefined, difficulty, shown });
+  const coins = coinsAfterStarving(e.coinsByDay, care.starvingHoursByDay, difficulty);
+  const feeds = state.events.filter((x) => x.kind === 'feed').map((x) => x.at);
+  const food = foodAvailable(pomos.map((p) => p.end), feeds, Date.now(), difficulty);
+  return { col, purse: wallet(coins, freeTickets(e.days), col), care, food };
 };
 
-export const usePet = create<Store>(() => ({ state: initialPet(), col: collection(initialPet()), purse: { coins: 0, tickets: 0 }, opening: null }));
+export const usePet = create<Store>(() => ({
+  state: initialPet(),
+  col: collection(initialPet()),
+  purse: { coins: 0, tickets: 0 },
+  care: { pets: {}, starvingHoursByDay: {} },
+  food: 0,
+  opening: null,
+}));
 
 async function save(state: PetState) {
   usePet.setState({ state, ...derive(state) });
@@ -59,19 +80,34 @@ async function append(e: PetEvent) {
   await save({ events: [...cur.events, e] });
 }
 
+/**
+ * Coins and care are derived from every focus record, so recomputing them is
+ * not free. Never do it inside a write: a trailing timer keeps the UI fresh
+ * without holding up the save that triggered it.
+ */
+let pending: ReturnType<typeof setTimeout> | null = null;
+function scheduleRefresh(delay = 400) {
+  if (pending) clearTimeout(pending);
+  pending = setTimeout(() => {
+    pending = null;
+    usePet.setState(derive(usePet.getState().state));
+    void grantMilestones();
+  }, delay);
+}
+
 export async function loadPet() {
   const saved = await getMeta<{ state: PetState } | null>('pet', null);
   const state = saved?.state?.events ? saved.state : initialPet();
   usePet.setState({ state, ...derive(state) });
-  // Coins come from the synced records, so recompute whenever those change.
-  onLocalChange(() => usePet.setState(derive(usePet.getState().state)));
+  onLocalChange(() => scheduleRefresh());
+  // Hunger and care points move with the clock, not only with the data.
+  setInterval(() => scheduleRefresh(0), 60_000);
   await grantMilestones();
 }
 
 /** Re-derive after a sync brought in new records. */
 export function refreshPet() {
-  usePet.setState(derive(usePet.getState().state));
-  void grantMilestones();
+  scheduleRefresh(0);
 }
 
 // ---------------------------------------------------------------- actions
@@ -132,9 +168,26 @@ export async function fuse(rarity: Rarity): Promise<boolean> {
   return true;
 }
 
-export async function feed(pet: PetId) {
+export type FeedError = 'food' | 'full' | null;
+
+/** Feed one portion. Food comes from finished pomodoros and spoils, so it can run out. */
+export async function feed(pet: PetId): Promise<FeedError> {
+  const { food, care } = usePet.getState();
+  if (food < 1) return 'food';
+  if ((care.pets[pet]?.hunger ?? 0) >= 100) return 'full';
   await append({ id: `fd-${pet}-${Date.now()}`, at: Date.now(), kind: 'feed', pet });
+  return null;
 }
+
+/** Keeps a pet full for three days, paid for in coins. */
+export async function buyFeeder(pet: PetId): Promise<BuyError> {
+  const { purse } = usePet.getState();
+  if (purse.coins < E.feederCost) return 'coins';
+  await append({ id: `fe-${pet}-${Date.now()}`, at: Date.now(), kind: 'feeder', pet });
+  return null;
+}
+
+export const careRules = () => CARE[settings().petDifficulty ?? 'harsh'];
 
 export async function selectPet(pet: PetId) {
   if (!usePet.getState().col.pets.includes(pet)) return;

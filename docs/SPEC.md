@@ -59,13 +59,23 @@ Nguồn đối chiếu: 6 ảnh App Store (iPhone) và ảnh Google Play của F
 
 ### 1.6 Thú ảo + album thẻ (thay cho tính năng Rừng)
 - **Bỏ Rừng.** Thay bằng **Thú ảo**: 6 nhân vật (Tomi cà chua, Bông cừu mây, Mochi mèo thời gian, Lumi cú đêm, Kai cáo lửa, Sora rồng mầm ngọc), mỗi con 4 dạng tiến hóa. Hình do `scripts/pet_art.py` tách từ bảng nhân vật thành PNG nền trong suốt ở `client/public/pets`.
-- **Chỉ mở khóa pet bằng cách mở thẻ**, không mua thẳng. Xu kiếm từ phút tập trung (60 phút đầu mỗi ngày nhân đôi), Pomodoro và nhiệm vụ hoàn thành, mục tiêu ngày, chuỗi ngày. Bản ghi thủ công không tính xu.
+- **Chỉ mở khóa pet bằng cách mở thẻ**, không mua thẳng. Lên dạng thì bằng cho ăn, xem 1.7. Xu kiếm từ phút tập trung (60 phút đầu mỗi ngày nhân đôi), Pomodoro và nhiệm vụ hoàn thành, mục tiêu ngày, chuỗi ngày. Bản ghi thủ công không tính xu.
 - **Album 50 thẻ**, mỗi pet một bộ riêng: pet càng hiếm thì bộ càng nhiều thẻ cao cấp. 4 độ hiếm (Thường, Hiếm, Sử thi, Huyền thoại). Thẻ pet mở khóa pet, thẻ huyền thoại mở trang phục.
 - **Gói**: Đồng 120 xu (3 thẻ), Bạc 300 xu (5 thẻ, chắc chắn có Hiếm+), Vàng 600 xu (10 thẻ, chắc chắn có Sử thi+). Bảo đảm Sử thi sau 15 gói, Huyền thoại sau 90 gói. Mục tiêu ngày tặng 1 gói Đồng.
 - **Thẻ trùng**: thành bụi sao, đổi lấy đúng thẻ còn thiếu hoặc đổi ra gói; lò hợp nhất gộp 10 thẻ trùng thành 1 thẻ hiếm hơn, không bao giờ dùng bản cuối cùng.
 - **Sao ước**: mỗi gói cho sao, đủ 150 sao thì nhận thẳng thẻ pet hiếm nhất còn thiếu (trần cho người xui).
 - **Đồng bộ**: trạng thái là nhật ký sự kiện chỉ thêm, hợp nhất theo id ở `PUT /api/pet`, nên hai máy không bị cộng đôi hay mất. Xu được tính lại từ bản ghi tập trung đã đồng bộ nên luôn khớp.
 - **Nhịp độ** đã mô phỏng bằng `scripts/gacha-sim.mjs` (5.000 người mỗi mức): 4 giờ/ngày thì người may có Sora sau ~2 tuần, người thường ~5-6 tuần, người xui ~2 tháng; đủ album 33-82 ngày.
+### 1.7 Nuôi pet gắn với lên và hạ cấp (mức Khắc nghiệt)
+- **Điểm nuôi riêng từng pet** quyết định dạng: dạng 2 ở 150 điểm, dạng 3 ở 600 điểm; tụt dưới 120 / 480 là mất dạng (khoảng đệm để không nhảy qua lại).
+- **Thức ăn chỉ đến từ Pomodoro**: mỗi phiên hoàn thành (không tính bản ghi thủ công) cho 1 phần, **hỏng sau 48 giờ**. Mỗi phần: +40% độ no, +8 điểm nuôi, **tối đa 6 phần tính điểm mỗi ngày** nên không cày bù được.
+- **Đói thì mất điểm**: độ no tụt 6%/giờ lúc pet thức; hết no là trừ 2 điểm/giờ. **Pet ngủ 22h–8h**, không đói và không mất điểm trong lúc đó.
+- **Phạt thêm**: ngày không có Pomodoro nào trừ 20 điểm; pet đang đói thì **xu kiếm được giảm 20%** (tính theo số giờ đói trong ngày).
+- **Pet không được chọn** chạy chậm bằng 1/3, nên nuôi nhiều pet có giá nhưng không thành việc vặt.
+- **Hộp thức ăn tự động 500 xu**: giữ no 3 ngày, là đường lui khi đi vắng và cũng là chỗ tiêu xu.
+- **Cài đặt → Chung → Độ khó nuôi**: Dễ / Thường / Khắc nghiệt (mặc định Khắc nghiệt).
+- Toàn bộ tính lại từ nhật ký sự kiện cộng bản ghi tập trung (`core/pet/care.ts`), không lưu thêm trạng thái nào nên hai máy luôn ra cùng kết quả.
+
 - **Taskbar Windows**: cửa sổ trong suốt luôn trên cùng đặt pet đang chọn đứng trên taskbar kèm bong bóng thời gian còn lại (đỏ = tập trung, xanh = nghỉ, xám = tạm dừng). Bấm để chạy/tạm dừng, bấm đúp mở app, chuột phải ra menu, kéo để đổi chỗ. Tắt được trong Cài đặt -> Chung.
 
 ## 2. Bố cục giao diện (desktop)

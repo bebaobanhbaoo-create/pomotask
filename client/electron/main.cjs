@@ -111,13 +111,13 @@ function createWindow() {
           await new Promise((r) => setTimeout(r, 1500));
           console.log('[smoke] taskbar after stop:', JSON.stringify(win.getTitle()), '| badge:', badgeOn);
           setTaskbarPet(true);
-          await new Promise((r) => setTimeout(r, 2500));
+          await new Promise((r) => setTimeout(r, 2600));
           if (petWin) {
-            const b = petWin.getBounds();
+            const pb = petWin.getBounds();
             const d = screen.getPrimaryDisplay();
-            const txt = await petWin.webContents.executeJavaScript("[document.querySelector('.tb-bubble')?.textContent || '', document.querySelector('.tb-pet img')?.getAttribute('src') || ''].join(' | ')");
-            console.log('[smoke] pet window:', b.width + 'x' + b.height, 'at', b.x + ',' + b.y, 'screen', d.bounds.width + 'x' + d.bounds.height, 'onTop=' + petWin.isAlwaysOnTop(), JSON.stringify(txt));
-          } else console.log('[smoke] pet window: MISSING');
+            const n = await petWin.webContents.executeJavaScript("document.querySelectorAll('.tb-slot').length + ' pets | ' + (document.querySelector('.tb-pet img, .pet-img')?.getAttribute('src') || 'no img')");
+            console.log('[smoke] pet stage:', pb.width + 'x' + pb.height, 'at', pb.x + ',' + pb.y, 'screen', d.bounds.width, 'onTop=' + petWin.isAlwaysOnTop(), JSON.stringify(n));
+          } else console.log('[smoke] pet stage: MISSING');
           setTaskbarPet(false);
         }
         quitting = true;
@@ -156,31 +156,27 @@ function createWindow() {
 
 // ---------------- taskbar companion (the pet standing on the taskbar) ----------------
 
-const PET_W = 150;
-const PET_H = 104;
+// The stage takes the middle fifth of the screen, as its own strip of taskbar.
+const PET_FIFTH = 1 / 5;
+const PET_H = 112;
 let petWin = null;
 let petState = { pet: 'tomi', stage: 0, skin: false, phase: 'idle', running: false, display: '', task: '', hungry: false };
 
 /** Where the taskbar is and how tall, from the gap between the screen and the work area. */
-function taskbarPlacement() {
+function petBounds() {
   const d = screen.getPrimaryDisplay();
   const { bounds: b, workArea: w } = d;
+  const width = Math.round(b.width * PET_FIFTH);
+  const x = b.x + Math.round(b.width * 2 * PET_FIFTH);
   const bottom = b.y + b.height - (w.y + w.height);
   const top = w.y - b.y;
-  const left = w.x - b.x;
-  const right = b.x + b.width - (w.x + w.width);
-  const saved = readState().petX;
-  const x = Math.min(Math.max(b.x + 8, saved ?? b.x + Math.round(b.width * 0.12)), b.x + b.width - PET_W - 8);
-  if (bottom > 4) return { x, y: b.y + b.height - bottom - PET_H + Math.min(bottom - 4, 34) };
-  if (top > 4) return { x, y: b.y + top - 10 };
-  if (left > 4 || right > 4) return { x: left > 4 ? b.x + left + 6 : b.x + b.width - right - PET_W - 6, y: w.y + w.height - PET_H - 12 };
-  return { x, y: b.y + b.height - PET_H - 8 };
+  if (bottom > 4) return { x, y: b.y + b.height - bottom - PET_H + Math.min(bottom - 4, 34), width, height: PET_H };
+  if (top > 4) return { x, y: b.y + top - 10, width, height: PET_H };
+  return { x, y: b.y + b.height - PET_H - 8, width, height: PET_H };
 }
 
 function placePet() {
-  if (!petWin) return;
-  const { x, y } = taskbarPlacement();
-  petWin.setBounds({ x, y, width: PET_W, height: PET_H });
+  if (petWin && !petWin.isDestroyed()) petWin.setBounds(petBounds());
 }
 
 function sendPetState() {
@@ -189,15 +185,18 @@ function sendPetState() {
 
 function createPetWindow() {
   if (petWin && !petWin.isDestroyed()) return petWin;
+  const b = petBounds();
   petWin = new BrowserWindow({
-    width: PET_W,
-    height: PET_H,
+    x: b.x,
+    y: b.y,
+    width: b.width,
+    height: b.height,
     show: false,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
     resizable: false,
-    movable: true,
+    movable: false,
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
@@ -209,6 +208,9 @@ function createPetWindow() {
   });
   // Above the Windows taskbar, and on every virtual desktop.
   petWin.setAlwaysOnTop(true, 'screen-saver');
+  // The stage covers a strip of taskbar, so clicks pass straight through it;
+  // the renderer switches this off while the cursor is over a pet.
+  petWin.setIgnoreMouseEvents(true, { forward: true });
   petWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   const devUrl = process.env.POMOTASK_DEV_URL;
   if (devUrl) petWin.loadURL(devUrl.replace(/#.*$/, '') + '#pet');
@@ -217,10 +219,27 @@ function createPetWindow() {
     placePet();
     petWin.showInactive();
     sendPetState();
+    setTimeout(petDemo, 400);
   });
-  petWin.on('moved', () => petWin && writeState({ petX: petWin.getPosition()[0] }));
   petWin.on('closed', () => (petWin = null));
   return petWin;
+}
+
+/** POMOTASK_PET_DEMO=1 fills the stage with a few pets, for checking the layout. */
+function petDemo() {
+  if (!process.env.POMOTASK_PET_DEMO) return;
+  petState = {
+    pets: [
+      { id: 'tomi', stage: 1, skin: false, hungry: false, lead: true },
+      { id: 'mochi', stage: 0, skin: false, hungry: true },
+      { id: 'sora', stage: 2, skin: false, hungry: false },
+    ],
+    phase: 'work',
+    running: true,
+    display: '18:42',
+    task: 'Viết báo cáo quý 4',
+  };
+  sendPetState();
 }
 
 function setTaskbarPet(on) {
@@ -339,11 +358,14 @@ ipcMain.on('launch-at-login', (_e, on) => {
 });
 ipcMain.on('taskbar-pet', (_e, on) => setTaskbarPet(!!on));
 ipcMain.on('pet-state', (_e, s) => {
-  if (!s || typeof s !== 'object') return;
+  if (!s || typeof s !== 'object' || process.env.POMOTASK_PET_DEMO) return;
   petState = { ...petState, ...s };
   sendPetState();
 });
 ipcMain.on('pet-ready', sendPetState);
+ipcMain.on('pet-interactive', (_e, on) => {
+  if (petWin && !petWin.isDestroyed()) petWin.setIgnoreMouseEvents(!on, { forward: true });
+});
 ipcMain.on('pet-action', (_e, cmd) => {
   if (cmd === 'open') return showWindow();
   if (cmd === 'toggle') {

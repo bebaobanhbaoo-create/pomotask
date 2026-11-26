@@ -140,8 +140,12 @@ export interface Settings extends SyncMeta {
   strictMode: 'off' | 'flip' | 'noexit';
   /** Windows: start Pomotask when signing in to Windows. */
   launchAtLogin: boolean;
-  /** Windows: show the pet standing on the taskbar. */
+  /** Windows: show pets standing on the taskbar. */
   taskbarPet: boolean;
+  /** Which pets stand there (empty = the active one). Shown pets get hungry faster. */
+  taskbarPets: ID[];
+  /** How demanding raising a pet is. */
+  petDifficulty: 'easy' | 'normal' | 'harsh';
 }
 
 export const SETTINGS_ID = 'settings';
