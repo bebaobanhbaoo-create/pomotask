@@ -136,6 +136,10 @@ export interface Settings extends SyncMeta {
   showCompletedInToday: boolean;
   /** Due date given to new tasks created outside date lists. */
   defaultDue: 'none' | 'today' | 'tomorrow';
+  /** Strict mode (original iPhone app): off, flip the phone face-down, or don't leave the app. */
+  strictMode: 'off' | 'flip' | 'noexit';
+  /** Windows: start Pomotask when signing in to Windows. */
+  launchAtLogin: boolean;
 }
 
 export const SETTINGS_ID = 'settings';

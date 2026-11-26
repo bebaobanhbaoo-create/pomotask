@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react';
-import { ArrowUpDown, Bell, Check, ChevronDown, ChevronUp, ClipboardList, FileText, Inbox, ListChecks, Menu, Play, Plus, Repeat, Sun, Trash2, Calendar as CalIcon } from 'lucide-react';
+import { ArrowUpDown, Bell, Check, ChevronDown, ChevronLeft, ChevronUp, ClipboardList, FileText, Flag, Inbox, ListChecks, Play, Plus, Repeat, RotateCw, Sun, Trash2, Calendar as CalIcon } from 'lucide-react';
 import { listStats, sortTasks, tasksForList, defaultsForNewTask } from '@/core/lists';
-import { dayKey, formatDuration, today as todayKey } from '@/core/dates';
+import { addDays, dayKey, formatDuration, today as todayKey } from '@/core/dates';
 import type { ID, Pomodoro, Project, SortMode, Task } from '@/core/types';
 import { useData, useSettings, updateSettings } from '@/data/store';
-import { createTask, defaultProject, reorder, uncompleteTask } from '@/data/actions';
+import { createTask, defaultProject, reorder, uncompleteTask, updateSubtask } from '@/data/actions';
+import { startFocus } from '@/timer/timerStore';
 import { completeTaskFx } from '@/app/effects';
 import { selectTask, useIsMobile, useUI } from '@/app/ui';
 import { useTimer } from '@/timer/timerStore';
@@ -12,12 +13,25 @@ import { t } from '@/i18n';
 import { Calendar, MenuItem, Popover, Tomatoes, formatDay, usePopover } from './common';
 import { listTitle } from './Sidebar';
 import { projectName } from './dialogs';
-import { TaskMenu, askDeleteTask, openTimerFor } from './TaskMenu';
+import { PRIORITY_COLORS, TaskMenu, askDeleteTask, openTimerFor } from './TaskMenu';
 import { moveId, useTouchActions } from './touch';
 
-function Stat({ value, label, time }: { value: number; label: string; time?: boolean }) {
+function Stat({ value, label, time, clock }: { value: number; label: string; time?: boolean; clock?: boolean }) {
   let v: React.ReactNode = value;
-  if (time) {
+  if (time && clock) {
+    // iPhone style (original app): 03:45 with tiny HH / MM captions.
+    const m = Math.floor(value / 60);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    v = (
+      <span className="clock">
+        <span className="hm">
+          <i>HH</i>
+          <i>MM</i>
+        </span>
+        {pad(Math.floor(m / 60))}:{pad(m % 60)}
+      </span>
+    );
+  } else if (time) {
     const m = Math.floor(value / 60);
     const h = Math.floor(m / 60);
     v = h ? (
@@ -42,7 +56,26 @@ function Stat({ value, label, time }: { value: number; label: string; time?: boo
   );
 }
 
-export function MainList({ onMenu }: { onMenu?: () => void }) {
+/** Today's focus vs the daily goal (Settings → Report goal). */
+function GoalBar() {
+  const st = useSettings();
+  const pomosMap = useData((s) => s.pomodoros);
+  const today = todayKey();
+  const secs = Object.values(pomosMap).reduce((a, p) => a + (!p.deleted && dayKey(p.end) === today ? p.duration : 0), 0);
+  const goal = st.dailyGoalHours * 3600;
+  const pct = goal ? Math.min(1, secs / goal) : 0;
+  const reached = secs >= goal && goal > 0;
+  return (
+    <div className={'goal-bar' + (reached ? ' reached' : '')} title={t('goal')}>
+      <span className="gb-label">{reached ? t('goal_reached') : t('goal_progress', formatDuration(secs), formatDuration(goal))}</span>
+      <div className="gb-track">
+        <i style={{ width: `${pct * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function MainList({ onBack }: { onBack?: () => void }) {
   const list = useUI((s) => s.list);
   const tasksMap = useData((s) => s.tasks);
   const projectsMap = useData((s) => s.projects);
@@ -50,6 +83,7 @@ export function MainList({ onMenu }: { onMenu?: () => void }) {
   const st = useSettings();
   const today = todayKey();
   const sortPop = usePopover();
+  const mobile = useIsMobile();
 
   const projects = useMemo(() => Object.values(projectsMap), [projectsMap]);
   const pomodoros = useMemo(() => Object.values(pomosMap), [pomosMap]);
@@ -92,27 +126,30 @@ export function MainList({ onMenu }: { onMenu?: () => void }) {
     <div className="main-scroll list-enter" key={list.kind === 'search' ? 'search' : JSON.stringify(list)}>
       <div className="main-title">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {onMenu && (
-            <button className="icon-btn" onClick={onMenu} aria-label="menu">
-              <Menu size={20} />
+          {onBack && (
+            <button className="icon-btn nav-back" onClick={onBack} aria-label={t('back')}>
+              <ChevronLeft size={24} />
             </button>
           )}
           <h1>{listTitle(list)}</h1>
         </div>
-        {!isCompletedList && (
+        {!isCompletedList ? (
           <button className="icon-btn" onClick={sortPop.open} title={t('sort_custom')} aria-label="sort">
             <ArrowUpDown size={18} />
           </button>
+        ) : (
+          <span style={{ width: 40 }} />
         )}
       </div>
       {!isCompletedList && list.kind !== 'search' && (
         <div className="stats">
-          <Stat value={stats.estimatedSeconds} time label={t('stat_estimated')} />
+          <Stat value={stats.estimatedSeconds} time clock={mobile} label={t('stat_estimated')} />
           <Stat value={stats.remainingCount} label={t('stat_remaining')} />
-          <Stat value={stats.elapsedSeconds} time label={t('stat_elapsed')} />
+          <Stat value={stats.elapsedSeconds} time clock={mobile} label={t('stat_elapsed')} />
           <Stat value={stats.completedCount} label={t('stat_completed')} />
         </div>
       )}
+      {list.kind === 'smart' && list.id === 'today' && <GoalBar />}
       {!isCompletedList && list.kind !== 'search' && <AddTask />}
 
       {groups.map((g) =>
@@ -236,6 +273,8 @@ function TaskRow({ task, actual, showProject, dnd }: { task: Task; actual: numbe
   const subDone = subList.filter((x) => x.completed).length;
   const tags = task.tagIds.map((id) => tagsMap[id]).filter((x) => x && !x.deleted);
   const overdue = !task.completed && task.dueDate !== null && task.dueDate < today;
+  const mobile = useIsMobile();
+  const [expanded, setExpanded] = useState(false);
   const touch = useTouchActions({
     taskId: task.completed ? undefined : task.id,
     label: task.name,
@@ -255,6 +294,7 @@ function TaskRow({ task, actual, showProject, dnd }: { task: Task; actual: numbe
     <div
       className={'task-row' + (selected ? ' selected' : '') + (task.completed ? ' done' : '') + (dnd.dragging ? ' dragging' : '') + (dnd.over ? ' drop-before' : '')}
       data-drop={task.completed ? undefined : `task:${task.id}`}
+      data-task-id={task.id}
       {...touch}
       onClick={() => selectTask(task.id)}
       onContextMenu={(e) => {
@@ -268,14 +308,15 @@ function TaskRow({ task, actual, showProject, dnd }: { task: Task; actual: numbe
       onDrop={dnd.onDrop}
     >
       <button
-        className={`check p${task.priority}` + (task.completed ? ' on' : '')}
+        className={`check p${task.priority}` + (task.completed ? ' on' : '') + (task.repeat && !task.completed ? ' repeat' : '')}
         aria-label={task.completed ? t('mark_uncomplete') : t('mark_complete')}
         onClick={(e) => {
           e.stopPropagation();
           void (task.completed ? uncompleteTask(task.id) : completeTaskFx(task.id));
         }}
+        title={task.repeat ? t('repeat') : undefined}
       >
-        {task.completed && <Check size={12} strokeWidth={3} />}
+        {task.completed ? <Check size={12} strokeWidth={3} /> : task.repeat ? <RotateCw size={12} strokeWidth={2.5} /> : null}
       </button>
       {!task.completed && (
         <button
@@ -291,10 +332,20 @@ function TaskRow({ task, actual, showProject, dnd }: { task: Task; actual: numbe
         </button>
       )}
       <div className="body-col">
-        <div className="name">{task.name}</div>
-        {(actual > 0 || task.estimatedPomodoros > 0 || task.repeat || task.reminderAt || subList.length > 0 || task.note || tags.length > 0 || (showProject && project) || task.isToday) && (
+        <div className="name">
+          {task.name}
+          {/* iPhone (original app): tags inline after the name, colored. */}
+          {mobile &&
+            tags.map((tg) => (
+              <span key={tg.id} className="tag-inline" style={{ color: tg.color }}>
+                {' '}#{tg.name}
+              </span>
+            ))}
+        </div>
+        {(actual > 0 || task.estimatedPomodoros > 0 || task.repeat || task.reminderAt || subList.length > 0 || task.note || tags.length > 0 || (showProject && project) || task.isToday || (mobile && task.dueDate && task.dueDate !== today)) && (
           <div className="sub">
             <Tomatoes done={actual} est={task.estimatedPomodoros} />
+            {mobile && !task.completed && task.dueDate && task.dueDate !== today && <span className={overdue ? 'overdue' : ''}>{formatDay(task.dueDate)}</span>}
             {showProject && project && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <span className="proj-dot" style={{ background: project.color, width: 7, height: 7 }} />
@@ -310,7 +361,7 @@ function TaskRow({ task, actual, showProject, dnd }: { task: Task; actual: numbe
               </span>
             )}
             {task.note && <FileText size={11} />}
-            {tags.map((tg) => (
+            {!mobile && tags.map((tg) => (
               <span key={tg.id} className="tag-pill" style={{ background: `color-mix(in srgb, ${tg.color} 15%, transparent)`, color: tg.color }}>
                 {tg.name}
               </span>
@@ -319,12 +370,44 @@ function TaskRow({ task, actual, showProject, dnd }: { task: Task; actual: numbe
         )}
       </div>
       <div className="right">{task.completed ? task.completedAt && formatDay(dayKey(task.completedAt)) : task.dueDate && <span className={overdue ? 'overdue' : ''} style={overdue ? { color: 'var(--accent)' } : undefined}>{formatDay(task.dueDate)}</span>}</div>
+      {subList.length > 0 && (
+        <button
+          className="icon-btn expand"
+          aria-label={expanded ? t('collapse') : t('expand')}
+          aria-expanded={expanded}
+          onClick={(e) => {
+            e.stopPropagation();
+            setExpanded(!expanded);
+          }}
+        >
+          {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </button>
+      )}
       {menu.anchor && (
         <Popover anchor={menu.anchor} onClose={menu.close}>
           <TaskMenu task={task} close={menu.close} />
         </Popover>
       )}
     </div>
+    {expanded && (
+      <div className="sub-rows">
+        {subList
+          .sort((a, b) => a.order - b.order)
+          .map((sb) => (
+            <div key={sb.id} className={'sub-row' + (sb.completed ? ' done' : '')}>
+              <button className={'check' + (sb.completed ? ' on' : '')} onClick={() => void updateSubtask(sb.id, { completed: !sb.completed })} aria-label={t('mark_complete')}>
+                {sb.completed && <Check size={10} strokeWidth={3} />}
+              </button>
+              <span className="sub-name" onClick={() => selectTask(task.id)}>{sb.name}</span>
+              {!sb.completed && (
+                <button className="play" onClick={() => { void startFocus(task.id, sb.id); useUI.setState({ timerOpen: true }); }} aria-label={t('start_timer')}>
+                  <Play size={10} fill="currentColor" />
+                </button>
+              )}
+            </div>
+          ))}
+      </div>
+    )}
     </div>
   );
 }
@@ -337,6 +420,7 @@ function AddTask() {
   const [est, setEst] = useState(0);
   const [due, setDue] = useState<string | null | undefined>(undefined);
   const [proj, setProj] = useState<ID | null>(null);
+  const [pri, setPri] = useState<0 | 1 | 2 | 3>(0);
   const datePop = usePopover();
   const projPop = usePopover();
   const input = useRef<HTMLInputElement>(null);
@@ -348,12 +432,13 @@ function AddTask() {
 
   const submit = async () => {
     if (!name.trim() || !targetProject) return;
-    const input = { name, projectId: targetProject.id, dueDate: effectiveDue, estimatedPomodoros: est, priority: defaults.priority, tagIds: list.kind === 'tag' ? [list.id] : [] };
+    const input = { name, projectId: targetProject.id, dueDate: effectiveDue, estimatedPomodoros: est, priority: pri || defaults.priority, tagIds: list.kind === 'tag' ? [list.id] : [] };
     // Clear synchronously so fast typing after Enter starts a fresh task.
     setName('');
     setEst(0);
     setDue(undefined);
     setProj(null);
+    setPri(0);
     await createTask(input);
   };
 
@@ -369,15 +454,31 @@ function AddTask() {
         enterKeyHint="done"
         onChange={(e) => setName(e.target.value)}
         onFocus={() => setFocus(true)}
-        onBlur={() => setFocus(false)}
+        // Collapse the tools a beat later: collapsing on blur shifts the list
+        // mid-tap, so the tap that blurred the input would land on the wrong row.
+        onBlur={() => setTimeout(() => setFocus(false), 250)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submit();
           if (e.key === 'Escape') setName('');
         }}
       />
       {(focus || name) && (
-        <>
-          <div className="pomo-picker" title={t('estimated_pomodoros')} onMouseDown={(e) => e.preventDefault()}>
+        <div className="add-tools" onMouseDown={(e) => e.preventDefault()} onTouchStart={(e) => e.stopPropagation()}>
+          {mobile && (
+            <>
+              {/* Phone: one-tap due dates and priority above the keyboard. */}
+              <button className={'chip-btn' + (effectiveDue === today ? ' on' : '')} onClick={() => setDue(effectiveDue === today ? null : today)}>
+                <Sun size={14} /> {t('today')}
+              </button>
+              <button className={'chip-btn' + (effectiveDue === addDays(today, 1) ? ' on' : '')} onClick={() => setDue(effectiveDue === addDays(today, 1) ? null : addDays(today, 1))}>
+                {t('tomorrow')}
+              </button>
+              <button className={'chip-btn' + (pri ? ' on' : '')} onClick={() => setPri(((pri + 1) % 4) as 0 | 1 | 2 | 3)} aria-label={t('priority')}>
+                <Flag size={14} color={PRIORITY_COLORS[pri]} fill={pri ? PRIORITY_COLORS[pri] : 'none'} />
+              </button>
+            </>
+          )}
+          <div className="pomo-picker" title={t('estimated_pomodoros')}>
             {[1, 2, 3, 4, 5].map((n) => (
               <button key={n} className={n <= est ? 'on' : ''} aria-label={`${n}`} onClick={() => setEst(est === n ? n - 1 : n)} />
             ))}
@@ -391,8 +492,9 @@ function AddTask() {
           </button>
           <button className="chip-btn" onMouseDown={(e) => e.preventDefault()} onClick={projPop.open} title={t('project')}>
             <span className="proj-dot" style={{ background: targetProject?.color, width: 10, height: 10 }} />
+            {mobile && projectName(targetProject)}
           </button>
-        </>
+        </div>
       )}
       {datePop.anchor && (
         <Popover anchor={datePop.anchor} onClose={datePop.close} align="right">

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Bell, CheckSquare, Crown, Settings as SettingsIcon, Sprout, Timer as TimerIcon, Trophy, User, Users, CloudOff, RefreshCw } from 'lucide-react';
+import { BarChart3, Bell, Crown, MoreHorizontal, Settings as SettingsIcon, Sprout, Trophy, User, Users, CloudOff, RefreshCw } from 'lucide-react';
 import { useData, useSettings } from '@/data/store';
 import { useAuth } from '@/data/api';
 import { useSync } from '@/data/sync';
 import { THEMES } from '@/data/defaults';
-import { openModal, useIsMobile, useMedia, useUI, type MobileTab } from '@/app/ui';
+import { goHome, openModal, useEdgeSwipeBack, useIsMobile, useMedia, useUI } from '@/app/ui';
 import { markNotificationsRead, useNotifications } from '@/app/notifications';
 import { t, useT } from '@/i18n';
 import { Sidebar } from '@/ui/Sidebar';
@@ -12,12 +12,13 @@ import { MainList } from '@/ui/MainList';
 import { CalendarView } from '@/ui/CalendarView';
 import { useShortcuts } from '@/app/shortcuts';
 import { TaskDetail } from '@/ui/TaskDetail';
-import { MiniTimer, TimerScreen } from '@/ui/TimerScreen';
+import { MiniTimer, MiniWindow, TimerFab, TimerScreen } from '@/ui/TimerScreen';
 import { SettingsModal } from '@/ui/Settings';
-import { LoginModal, AccountPanel } from '@/ui/Account';
+import { LoginModal } from '@/ui/Account';
 import { ReportScreen } from '@/ui/Report';
 import { ForestModal, GroupScreen, RankingModal } from '@/ui/Social';
-import { ConfirmHost, Popover, PromptHost, relativeTime, usePopover } from '@/ui/common';
+import { CommandPalette } from '@/ui/CommandPalette';
+import { ConfirmHost, MenuItem, Popover, PromptHost, relativeTime, usePopover } from '@/ui/common';
 
 function useAppearance() {
   const st = useSettings();
@@ -37,6 +38,8 @@ function Header() {
   const sync = useSync((s) => s.status);
   const notes = useNotifications();
   const pop = usePopover();
+  const more = usePopover();
+  const mobile = useIsMobile();
   return (
     <header className="header">
       <button className="user" onClick={() => openModal(auth ? 'settings' : 'login', 'account')}>
@@ -54,6 +57,34 @@ function Header() {
         )}
       </button>
       <span className="spacer" />
+      {mobile ? (
+        <>
+          <button className="icon-btn" title={t('report')} aria-label={t('report')} onClick={() => openModal('report')}><BarChart3 size={20} /></button>
+          <button className="icon-btn" title={t('settings')} aria-label={t('settings')} onClick={() => openModal('settings', 'timer')}><SettingsIcon size={20} /></button>
+          <button className="icon-btn" aria-label={t('more')} onClick={(e) => { more.open(e); markNotificationsRead(); }}>
+            <MoreHorizontal size={20} />
+            {notes.unread > 0 && <span className="dot" />}
+          </button>
+          {more.anchor && (
+            <Popover anchor={more.anchor} onClose={more.close} align="right">
+              <MenuItem icon={<Crown size={18} color="#f4b400" />} label={t('premium')} onClick={() => { more.close(); openModal('settings', 'premium'); }} />
+              {st.featureForest && <MenuItem icon={<Sprout size={18} />} label={t('forest')} onClick={() => { more.close(); openModal('forest'); }} />}
+              {st.featureRanking && <MenuItem icon={<Trophy size={18} />} label={t('ranking')} onClick={() => { more.close(); openModal('ranking'); }} />}
+              {st.featureGroup && <MenuItem icon={<Users size={18} />} label={t('group')} onClick={() => { more.close(); openModal('group'); }} />}
+              <div className="menu-sep" />
+              <div className="small muted" style={{ padding: '4px 10px' }}>{t('notifications')}</div>
+              {!notes.items.length && <div className="muted small" style={{ padding: '6px 10px' }}>{t('no_notifications')}</div>}
+              {notes.items.slice(0, 5).map((n) => (
+                <div key={n.id} style={{ padding: '6px 10px' }}>
+                  <div>{n.title}</div>
+                  <div className="small muted">{n.body} · {relativeTime(n.at)}</div>
+                </div>
+              ))}
+            </Popover>
+          )}
+        </>
+      ) : (
+      <>
       <button className="icon-btn" title={t('premium')} aria-label={t('premium')} onClick={() => openModal('settings', 'premium')}><Crown size={19} color="#f4b400" /></button>
       {st.featureGroup && <button className="icon-btn" title={t('group')} aria-label={t('group')} onClick={() => openModal('group')}><Users size={19} /></button>}
       {st.featureForest && <button className="icon-btn" title={t('forest')} aria-label={t('forest')} onClick={() => openModal('forest')}><Sprout size={19} /></button>}
@@ -76,6 +107,8 @@ function Header() {
             ))}
           </div>
         </Popover>
+      )}
+      </>
       )}
     </header>
   );
@@ -158,45 +191,15 @@ function Toast() {
   return msg ? <div className="toast" role="status">{msg}</div> : null;
 }
 
-function TabBar() {
-  const tab = useUI((s) => s.mobileTab);
-  const timerOpen = useUI((s) => s.timerOpen);
-  const current: MobileTab = timerOpen ? 'timer' : tab;
-  const go = (x: MobileTab) => useUI.setState({ mobileTab: x, timerOpen: x === 'timer', modal: null });
-  const items: [MobileTab, React.ReactNode, string][] = [
-    ['tasks', <CheckSquare size={22} />, t('tasks_tab')],
-    ['timer', <TimerIcon size={22} />, t('timer_tab')],
-    ['report', <BarChart3 size={22} />, t('report')],
-    ['me', <User size={22} />, t('me_tab')],
-  ];
+function Hosts() {
   return (
-    <nav className="tabbar">
-      {items.map(([id, icon, label]) => (
-        <button key={id} className={current === id ? 'on' : ''} onClick={() => go(id)} aria-label={label}>
-          {icon}
-          {label}
-        </button>
-      ))}
-    </nav>
-  );
-}
-
-function MobileMe() {
-  const st = useSettings();
-  return (
-    <div className="main-scroll">
-      <AccountPanel />
-      <div className="set-title">{t('settings')}</div>
-      <div className="set-row" onClick={() => openModal('settings', 'timer')}><span className="k">{t('pomo_timer')}</span></div>
-      <div className="set-row" onClick={() => openModal('settings', 'general')}><span className="k">{t('general')}</span></div>
-      <div className="set-row" onClick={() => openModal('settings', 'projects')}><span className="k">{t('projects_settings')}</span></div>
-      <div className="set-row" onClick={() => openModal('settings', 'appearance')}><span className="k">{t('appearance')}</span></div>
-      <div className="set-row" onClick={() => openModal('settings', 'premium')}><span className="k">{t('premium')}</span></div>
-      {st.featureForest && <div className="set-row" onClick={() => openModal('forest')}><span className="k">{t('forest')}</span></div>}
-      {st.featureRanking && <div className="set-row" onClick={() => openModal('ranking')}><span className="k">{t('ranking')}</span></div>}
-      {st.featureGroup && <div className="set-row" onClick={() => openModal('group')}><span className="k">{t('group')}</span></div>}
-      <div className="set-row" onClick={() => openModal('settings', 'about')}><span className="k">{t('about')}</span></div>
-    </div>
+    <>
+      <Modals />
+      <CommandPalette />
+      <ConfirmHost />
+      <PromptHost />
+      <Toast />
+    </>
   );
 }
 
@@ -208,9 +211,10 @@ export default function App() {
   const mobile = useIsMobile();
   const selected = useUI((s) => s.selectedTaskId);
   const timerOpen = useUI((s) => s.timerOpen);
-  const drawer = useUI((s) => s.drawerOpen);
-  const mobileTab = useUI((s) => s.mobileTab);
+  const screen = useUI((s) => s.mobileScreen);
+  const mini = useUI((s) => s.miniMode);
   const isCalendar = useUI((s) => s.list.kind === 'smart' && s.list.id === 'calendar');
+  const edgeBack = useEdgeSwipeBack(goHome);
   if (!ready)
     return (
       <div className="splash">
@@ -218,48 +222,56 @@ export default function App() {
       </div>
     );
 
-  let main: React.ReactNode;
-  if (mobile && mobileTab === 'report') main = <div className="main" style={{ overflowY: 'auto' }}><ReportScreen embedded /></div>;
-  else if (mobile && mobileTab === 'me') main = <div className="main">{<MobileMe />}</div>;
-  else
-    main = (
-      <div className="main">
-        {isCalendar ? (
-          <CalendarView onMenu={mobile ? () => useUI.setState({ drawerOpen: true }) : undefined} />
+  // Windows compact always-on-top window (checked before the phone layout:
+  // the mini window is narrow enough to match the phone media query).
+  if (mini)
+    return (
+      <>
+        <MiniWindow />
+        <Hosts />
+      </>
+    );
+
+  // iPhone: like the original app – project list (home) → task list with "‹" back,
+  // and a round red timer button floating at the bottom.
+  if (mobile)
+    return (
+      <div className="app phone">
+        {screen === 'home' ? (
+          <div className="phone-home">
+            <Header />
+            <aside className="sidebar home">
+              <Sidebar />
+            </aside>
+          </div>
         ) : (
-          <MainList onMenu={mobile ? () => useUI.setState({ drawerOpen: true }) : undefined} />
+          <div className="main" {...edgeBack}>
+            {isCalendar ? <CalendarView onBack={goHome} /> : <MainList onBack={goHome} />}
+          </div>
         )}
-        {!timerOpen && <MiniTimer />}
+        {!timerOpen && !selected && <TimerFab />}
+        {selected && <TaskDetail taskId={selected} />}
+        {timerOpen && <TimerScreen />}
+        <Hosts />
       </div>
     );
 
   return (
-    <div className={'app' + (mobile && mobileTab === 'tasks' ? ' no-header' : '')}>
-      {mobile ? (
-        // On the task list, the list title itself is the title bar (see .main-title).
-        mobileTab !== 'tasks' && (
-          <header className="header mobile-title">
-            <span>{mobileTab === 'report' ? t('report') : t('me_tab')}</span>
-          </header>
-        )
-      ) : (
-        <Header />
-      )}
+    <div className="app">
+      <Header />
       <div className="body">
-        <aside className={'sidebar' + (drawer ? ' open' : '')}>
+        <aside className="sidebar">
           <Sidebar />
-          {!mobile && <SidebarResizer />}
+          <SidebarResizer />
         </aside>
-        {mobile && drawer && <div className="drawer-scrim" onClick={() => useUI.setState({ drawerOpen: false })} />}
-        {main}
-        {selected && (!mobile || mobileTab === 'tasks') && <TaskDetail taskId={selected} />}
+        <div className="main">
+          {isCalendar ? <CalendarView /> : <MainList />}
+          {!timerOpen && <MiniTimer />}
+        </div>
+        {selected && <TaskDetail taskId={selected} />}
       </div>
-      {mobile && <TabBar />}
       {timerOpen && <TimerScreen />}
-      <Modals />
-      <ConfirmHost />
-      <PromptHost />
-      <Toast />
+      <Hosts />
     </div>
   );
 }

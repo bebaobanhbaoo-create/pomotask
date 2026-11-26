@@ -52,5 +52,7 @@ export function defaultSettings(): Settings {
     widgets: [...WIDGETS],
     showCompletedInToday: true,
     defaultDue: 'none',
+    strictMode: 'off',
+    launchAtLogin: false,
   };
 }

@@ -74,15 +74,67 @@ test('calendar view shows today’s task and can add for a day', async ({ page }
   await expect(page.locator('.mg-day.today .mg-chip', { hasText: 'Thêm từ lịch' })).toBeVisible();
 });
 
-test('iPhone layout: tab bar and drawer', async ({ browser }) => {
+test('iPhone layout like the original app: project list → list with back, timer button, strict mode, timeline', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'vi-VN' });
   const page = await ctx.newPage();
   await page.goto('/');
-  await expect(page.locator('.tabbar')).toBeVisible();
-  await page.locator('.main-title').getByRole('button', { name: 'menu' }).click();
-  await expect(page.locator('.sidebar.open')).toBeVisible();
-  await page.locator('.drawer-scrim').click();
-  await page.locator('.tabbar').getByRole('button', { name: 'Báo cáo' }).click();
+  // Home = project list, no tab bar.
+  await expect(page.locator('.sidebar.home')).toBeVisible();
+  await expect(page.locator('.tabbar')).toHaveCount(0);
+  await page.locator('.sidebar.home .nav-item', { hasText: 'Hôm nay' }).click();
+  await expect(page.locator('.main-title h1')).toHaveText('Hôm nay');
+  // Stats as HH:MM clocks.
+  await expect(page.locator('.stat .clock').first()).toHaveText(/HHMM00:00/);
+  // Add a task with a subtask, expand it inline.
+  const input = page.locator('.add-task input');
+  await input.fill('Đọc sách');
+  await input.press('Enter');
+  await page.locator('.task-row .name', { hasText: 'Đọc sách' }).click();
+  await page.getByPlaceholder('Thêm nhiệm vụ con…').fill('Chương 1');
+  await page.getByPlaceholder('Thêm nhiệm vụ con…').press('Enter');
+  await page.locator('.detail .back-btn').click();
+  await page.locator('.task-row', { hasText: 'Đọc sách' }).getByRole('button', { name: 'Mở rộng' }).click();
+  await expect(page.locator('.sub-row', { hasText: 'Chương 1' })).toBeVisible();
+  // Round timer button → timer screen with the original toolbar.
+  await page.locator('.timer-fab').click();
+  await expect(page.locator('.dial.thin')).toBeVisible();
+  await page.locator('.timer-tools').getByText('Nghiêm ngặt').click();
+  await expect(page.getByRole('radio', { name: /Cấm thoát ứng dụng/ })).toBeVisible();
+  await page.getByRole('radio', { name: /Cấm thoát ứng dụng/ }).click();
+  await page.locator('.modal').getByRole('button', { name: 'OK' }).click();
+  await expect(page.locator('.timer-tools button.on')).toContainText('Nghiêm ngặt');
+  await page.getByRole('button', { name: 'collapse' }).click();
+  // Back to home, open the report from the header.
+  await page.locator('.main-title').getByRole('button', { name: 'Quay lại' }).click();
+  await expect(page.locator('.sidebar.home')).toBeVisible();
+  await page.getByRole('button', { name: 'Báo cáo' }).click();
   await expect(page.getByText('Tổng thời gian tập trung', { exact: true })).toBeVisible();
   await ctx.close();
+});
+
+test('command palette (Ctrl+K) and keyboard navigation', async ({ page }) => {
+  await addTask(page, 'Một');
+  await addTask(page, 'Hai');
+  await page.locator('.main-title h1').click();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByLabel('task detail')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('.palette')).toBeVisible();
+  await page.keyboard.type('hai');
+  await expect(page.locator('.pal-item.on')).toContainText('Hai');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('task detail').locator('textarea.title')).toHaveValue('Hai');
+});
+
+test('calendar day timeline (Events)', async ({ page }) => {
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await page.locator('.settings-nav .nav-item', { hasText: 'Dự án' }).click();
+  await page.locator('.set-row', { hasText: /^Lịch$/ }).getByRole('switch').click();
+  await page.getByRole('button', { name: 'close' }).click();
+  await page.locator('.nav-item', { hasText: 'Lịch' }).click();
+  await page.locator('.segmented').getByText('Ngày').click();
+  await expect(page.locator('.week-strip .ws-day')).toHaveCount(7);
+  await expect(page.locator('.tl-head')).toContainText('Đã lên lịch');
+  await expect(page.locator('.tl-head')).toContainText('Đã hoàn thành');
 });

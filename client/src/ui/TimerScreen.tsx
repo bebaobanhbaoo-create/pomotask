@@ -1,8 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
   Check, ChevronDown, Expand, Hourglass, Music, Pause, Play, Square, X, LayoutGrid, Image as ImageIcon, Plus, Eye, EyeOff,
-  VolumeX, Clock, Timer, Music2, CloudRain, Droplets, Waves, Wind, Moon, Flame, Coffee, AudioLines, AudioWaveform, Activity, type LucideIcon,
+  VolumeX, Clock, Timer, Music2, CloudRain, Droplets, Waves, Wind, Moon, Flame, Coffee, AudioLines, AudioWaveform, Activity, Maximize2, Minimize2, ShieldCheck,
+  type LucideIcon,
 } from 'lucide-react';
+import { isDesktop, setMiniMode } from '@/platform/bridge';
+import { useIsMobile } from '@/app/ui';
+import { StrictModeDialog } from './StrictMode';
 import * as M from '@/core/timer';
 import { dayKey, formatClock, formatDuration, today as todayKey } from '@/core/dates';
 import { tasksForList } from '@/core/lists';
@@ -13,7 +17,7 @@ import { useUI } from '@/app/ui';
 import { NOISES, playNoise, previewNoise } from '@/audio/sounds';
 import { TIMER_BACKGROUNDS, WIDGETS } from '@/data/defaults';
 import { t, type Key } from '@/i18n';
-import { MenuItem, Popover, confirm, usePopover } from './common';
+import { MenuItem, Popover, Tomatoes, confirm, usePopover } from './common';
 import { projectName } from './dialogs';
 
 export const BACKGROUNDS: Record<string, string> = {
@@ -56,8 +60,27 @@ function Dial({ s, now }: { s: M.TimerState; now: number }) {
   const ticks = 60;
   const isBreak = s.phase === 'shortBreak' || s.phase === 'longBreak';
   const color = isBreak ? '#4cc38a' : 'var(--accent)';
+  const thin = useIsMobile();
+  const paused = s.phase !== 'idle' && s.phase !== 'workDone' && !s.running;
+  if (thin) {
+    // iPhone (original app): a thin white circle; progress drawn on top of it.
+    const R = 92;
+    const C = 2 * Math.PI * R;
+    return (
+      <div className={'dial thin' + (paused ? ' paused' : '')}>
+        <svg viewBox="0 0 200 200" aria-hidden>
+          <circle cx="100" cy="100" r={R} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="1.5" />
+          {s.phase !== 'idle' && s.phase !== 'workDone' && (
+            <circle cx="100" cy="100" r={R} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeDasharray={`${p * C} ${C}`} transform="rotate(-90 100 100)" />
+          )}
+        </svg>
+        <div className="time" role="timer" aria-live="off">{formatClock(M.display(s, now))}</div>
+        <div className="phase">{phaseLabel(s)}</div>
+      </div>
+    );
+  }
   return (
-    <div className={'dial' + (s.phase !== 'idle' && s.phase !== 'workDone' && !s.running ? ' paused' : '')}>
+    <div className={'dial' + (paused ? ' paused' : '')}>
       <svg viewBox="0 0 200 200" aria-hidden>
         {Array.from({ length: ticks }, (_, i) => {
           const a = (i / ticks) * Math.PI * 2 - Math.PI / 2;
@@ -90,6 +113,7 @@ export function TimerControls({ big = true }: { big?: boolean }) {
   if (s.phase === 'idle')
     return (
       <button className={cls + ' solid'} onClick={() => void startFocus()}>
+        <Play size={13} fill="currentColor" style={{ verticalAlign: '-1px', marginRight: 6 }} />
         {t('start_focus')}
       </button>
     );
@@ -136,6 +160,9 @@ export function TimerScreen() {
   const noisePop = usePopover();
   const bgPop = usePopover();
   const [widgetsOpen, setWidgetsOpen] = useState(true);
+  const [strictOpen, setStrictOpen] = useState(false);
+  const mobile = useIsMobile();
+  const actual = useData((x) => (s.taskId ? Object.values(x.pomodoros).filter((p) => !p.deleted && p.taskId === s.taskId && p.kind === 'countdown').length : 0));
 
   if (fullscreen) return <FlipClock />;
 
@@ -167,7 +194,10 @@ export function TimerScreen() {
               </button>
               <div className="grow">
                 <div>{sub ? `${task.name} › ${sub.name}` : task.name}</div>
-                <div className="small muted">{projectName(project)}</div>
+                <div className="small muted" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Tomatoes done={actual} est={task.estimatedPomodoros} />
+                  {projectName(project)}
+                </div>
               </div>
               {s.phase === 'idle' && (
                 <button onClick={(e) => { e.stopPropagation(); void selectTimerTask(null); }} aria-label="clear task">
@@ -183,20 +213,37 @@ export function TimerScreen() {
         <div className="timer-actions">
           <TimerControls />
         </div>
+        {/* Same toolbar order as the original app: Strict mode · Timer mode · Fullscreen · White noise. */}
         <div className="timer-tools">
-          <button onClick={() => useUI.setState({ fullscreen: true })}>
-            <Expand size={20} />
-            {t('fullscreen')}
+          <button onClick={() => setStrictOpen(true)} className={st.strictMode !== 'off' ? 'on' : ''}>
+            <ShieldCheck size={20} />
+            {t('strict_mode')}
           </button>
           <button onClick={modePop.open}>
             <Hourglass size={20} />
             {t('timer_mode')}
           </button>
+          <button onClick={() => useUI.setState({ fullscreen: true })}>
+            <Expand size={20} />
+            {t('fullscreen')}
+          </button>
           <button onClick={noisePop.open}>
             <Music size={20} />
             {t('white_noise')}
           </button>
+          {isDesktop() && (
+            <button
+              onClick={() => {
+                useUI.setState({ miniMode: true, timerOpen: false });
+                setMiniMode(true);
+              }}
+            >
+              <Minimize2 size={20} />
+              {t('mini_window')}
+            </button>
+          )}
         </div>
+        {strictOpen && <StrictModeDialog onClose={() => setStrictOpen(false)} />}
         <TodaySummary />
       </div>
       {widgetsOpen && <Widgets />}
@@ -216,10 +263,13 @@ export function TimerScreen() {
       {noisePop.anchor && (
         <Popover anchor={noisePop.anchor} onClose={noisePop.close}>
           <div style={{ width: 300 }}>
-            <div className="noise-grid">
+            {/* Phone: a radio list like the original app; desktop: a compact grid. */}
+            <div className={mobile ? 'noise-list' : 'noise-grid'} role="radiogroup" aria-label={t('white_noise')}>
               {NOISES.map((n) => (
                 <button
                   key={n}
+                  role="radio"
+                  aria-checked={st.whiteNoise === n}
                   className={st.whiteNoise === n ? 'on' : ''}
                   onClick={() => {
                     void updateSettings({ whiteNoise: n }).then(() => {
@@ -229,7 +279,8 @@ export function TimerScreen() {
                     });
                   }}
                 >
-                  <NoiseIcon id={n} /> {noiseName(n)}
+                  <NoiseIcon id={n} /> <span className="grow">{noiseName(n)}</span>
+                  {mobile && <span className="radio" />}
                 </button>
               ))}
             </div>
@@ -375,6 +426,64 @@ function FlipClock() {
           <X size={16} />
         </button>
       </div>
+    </div>
+  );
+}
+
+/** iPhone (original app): round red timer button floating at the bottom. */
+export function TimerFab() {
+  const { s, now } = useTimer();
+  const active = s.phase !== 'idle';
+  const isBreak = s.phase === 'shortBreak' || s.phase === 'longBreak';
+  const secs = M.display(s, now);
+  const p = M.progress(s, now);
+  const R = 30;
+  const C = 2 * Math.PI * R;
+  return (
+    <button className={'timer-fab' + (isBreak ? ' break' : '') + (active && !s.running ? ' paused' : '')} onClick={() => useUI.setState({ timerOpen: true })} aria-label={t('timer_tab')}>
+      {active && (
+        <svg viewBox="0 0 64 64" aria-hidden>
+          <circle cx="32" cy="32" r={R} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="2.5" />
+          <circle cx="32" cy="32" r={R} fill="none" stroke="#fff" strokeWidth="2.5" strokeDasharray={`${p * C} ${C}`} strokeLinecap="round" transform="rotate(-90 32 32)" />
+        </svg>
+      )}
+      <span className={active ? 'small-time' : ''}>{active ? formatClock(secs) : Math.round(s.length / 60)}</span>
+    </button>
+  );
+}
+
+/** Windows compact always-on-top window (toggle from the timer screen or tray). */
+export function MiniWindow() {
+  const { s, now } = useTimer();
+  const task = useData((x) => (s.taskId ? x.tasks[s.taskId] : undefined));
+  const st = useSettings();
+  const active = s.phase !== 'idle';
+  const exit = () => {
+    useUI.setState({ miniMode: false });
+    setMiniMode(false);
+  };
+  return (
+    <div className="mini-window" style={{ background: BACKGROUNDS[st.timerBackground] ?? BACKGROUNDS.forest }}>
+      <div className="mw-drag">
+        <div className="mw-time">{formatClock(M.display(s, now))}</div>
+        <div className="mw-task">{task?.name ?? (phaseLabel(s) || t('no_task_selected'))}</div>
+      </div>
+      <div className="mw-ctl">
+        {s.phase === 'idle' || s.phase === 'workDone' ? (
+          <button onClick={() => void (s.phase === 'workDone' ? startBreak() : startFocus())} aria-label={t('start_focus')}><Play size={14} fill="#fff" /></button>
+        ) : (
+          <button onClick={() => void (s.running ? pauseTimer() : resumeTimer())} aria-label={s.running ? t('pause') : t('continue')}>
+            {s.running ? <Pause size={14} fill="#fff" /> : <Play size={14} fill="#fff" />}
+          </button>
+        )}
+        {active && (
+          <button onClick={() => void (s.phase === 'work' ? (s.mode === 'stopwatch' ? finishStopwatch() : askStop()) : skipBreak())} aria-label={t('stop')}>
+            <Square size={12} fill="#fff" />
+          </button>
+        )}
+        <button onClick={exit} aria-label={t('exit_mini')} title={t('exit_mini')}><Maximize2 size={14} /></button>
+      </div>
+      {active && <div className="mw-progress" style={{ width: `${M.progress(s, now) * 100}%` }} />}
     </div>
   );
 }

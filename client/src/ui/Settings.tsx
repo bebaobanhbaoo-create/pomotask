@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Check, Crown, Info, Palette, SlidersHorizontal, Timer, User, List, Play } from 'lucide-react';
 import { useData, useSettings, updateSettings } from '@/data/store';
 import { updateProject } from '@/data/actions';
@@ -17,7 +17,7 @@ import { AccountPanel } from './Account';
 import { SMART_META } from './Sidebar';
 import { BACKGROUNDS, NoiseIcon, noiseName } from './TimerScreen';
 import { projectName } from './dialogs';
-import { isDesktop } from '@/platform/bridge';
+import { isDesktop, quickAddShortcut } from '@/platform/bridge';
 
 const TABS: { id: SettingsTab; icon: ReactNode; label: Key }[] = [
   { id: 'account', icon: <User size={16} />, label: 'account' },
@@ -124,7 +124,11 @@ function General() {
       {isDesktop() && (
         <>
           <div className="set-title">{t('desktop_options')}</div>
+          <Row label={t('launch_at_login')}>
+            <Switch on={st.launchAtLogin} onChange={(v) => void updateSettings({ launchAtLogin: v })} label={t('launch_at_login')} />
+          </Row>
           <p className="small muted">{t('close_to_tray')}</p>
+          <QuickAddHint />
         </>
       )}
       {!window.matchMedia('(hover: none)').matches && (
@@ -135,6 +139,15 @@ function General() {
       )}
     </div>
   );
+}
+
+function QuickAddHint() {
+  const [sc, setSc] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    void quickAddShortcut().then(setSc);
+  }, []);
+  if (sc === undefined) return null;
+  return <p className="small muted">{sc ? t('quick_add_hint', sc) : t('quick_add_none')}</p>;
 }
 
 function PushRow() {

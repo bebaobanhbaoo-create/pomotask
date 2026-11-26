@@ -5,10 +5,31 @@
 import { Capacitor } from '@capacitor/core';
 import { logNotification } from '@/app/notifications';
 
+export type DesktopCommand = 'start' | 'pause' | 'resume' | 'stop' | 'startBreak' | 'skipBreak' | 'quickAdd' | 'enterMini' | 'exitMini';
+
 interface NativeDesktop {
   notify(title: string, body: string): void;
   setProgress(p: number): void;
   openURL(url: string): void;
+  setMiniMode(on: boolean): void;
+  setLaunchAtLogin(on: boolean): void;
+  timerState(s: { phase: string; running: boolean; display: string; task: string }): void;
+  onCommand(cb: (cmd: DesktopCommand) => void): void;
+  getQuickAddShortcut(): Promise<string | null>;
+}
+
+/** e.g. "Control+Alt+Space" → "Ctrl + Alt + Space"; null if no free combination was found. */
+export async function quickAddShortcut(): Promise<string | null> {
+  const s = await window.pomotaskDesktop?.getQuickAddShortcut?.();
+  return s ? s.replace(/Control/g, 'Ctrl').split('+').join(' + ') : null;
+}
+
+export function setMiniMode(on: boolean) {
+  window.pomotaskDesktop?.setMiniMode(on);
+}
+
+export function setLaunchAtLogin(on: boolean) {
+  window.pomotaskDesktop?.setLaunchAtLogin(on);
 }
 
 declare global {

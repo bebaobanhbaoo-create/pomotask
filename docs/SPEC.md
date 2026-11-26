@@ -45,6 +45,13 @@
 - **Nhóm 2 đã làm**: hợp nhất theo từng trường; Rừng hợp nhất không mất/không trùng; timer đồng bộ trực tiếp giữa máy; chặn dò mật khẩu (10 lần/15 phút/email, 30/IP); dọn tombstone sau 180 ngày; sao lưu bằng D1 Time Travel (7 ngày); báo phiên bản mới cho bản Windows; chọn loại bản ghi thủ công; phím tắt (N, Ctrl+F, Space, Esc); kiểm thử giao diện tự động.
 - Chưa làm: ký số bộ cài Windows (cần chứng chỉ trả phí); quyết định có khoá Premium hay không (hiện mở toàn bộ).
 
+### 1.4 Bố cục iPhone theo bản gốc + nâng cấp Windows (C, D)
+Nguồn đối chiếu: 6 ảnh App Store (iPhone) và ảnh Google Play của Focus To-Do. Màn chính dạng danh sách dự án là **suy luận** từ nút "‹" trên ảnh (không có ảnh công khai).
+- **iPhone**: màn chính = danh sách thông minh + dự án (bấm vào mở danh sách, có "‹" và vuốt từ mép trái để quay lại); thanh trên có Báo cáo, Cài đặt và menu ⋯ (Premium, Rừng, Xếp hạng, Nhóm, Thông báo); **không còn thanh tab**; nút đồng hồ **tròn đỏ** nổi giữa đáy (vòng tiến độ khi đang chạy). Danh sách: tiêu đề giữa, thống kê dạng **HH:MM**, tên nhiều dòng, **#nhãn** trong tên, nút ▶ bên phải, **subtask mở ngay trong danh sách**, nhiệm vụ lặp có icon vòng. Đồng hồ: **vòng tròn mảnh**, nút "▶ Bắt đầu tập trung", thanh dưới **Nghiêm ngặt · Chế độ · Toàn màn hình · Âm nền**; âm nền dạng danh sách có nút chọn. Lịch mặc định dạng **Ngày** (dải tuần + 2 cột Đã lên lịch / Đã hoàn thành theo giờ). App nhớ danh sách đang mở khi mở lại.
+- **D (iPhone)**: Chế độ nghiêm ngặt (Tắt / Úp điện thoại / Cấm thoát app, 10 giây ân hạn); hàng công cụ thêm nhanh (Hôm nay, Ngày mai, Ưu tiên, Pomodoro, Dự án); thanh tiến độ mục tiêu ngày trong "Hôm nay".
+- **C (Windows)**: phím tắt thêm nhanh toàn hệ thống (Ctrl+Alt+Space, tự chuyển sang Ctrl+Shift+Space / Ctrl+Alt+N nếu bị chiếm); nút Bắt đầu/Tạm dừng/Dừng/Bỏ qua trên **taskbar**; **khay hệ thống** hiện thời gian còn lại + menu điều khiển; **cửa sổ mini** nổi trên cùng; **khởi động cùng Windows**; bảng lệnh **Ctrl+K**; phím ↑/↓ chọn nhiệm vụ, Delete xoá (có xác nhận).
+- Chưa làm: nút hành động ngay trong thông báo Windows (cần toast XML riêng của Windows).
+
 ## 2. Bố cục giao diện (desktop)
 
 - **Header**: avatar + "Đăng nhập | Đăng ký" (trái); phải: Premium, Nhóm, Rừng, Bảng xếp hạng, Báo cáo, Thông báo, Cài đặt.

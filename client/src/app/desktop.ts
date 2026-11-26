@@ -1,0 +1,69 @@
+/**
+ * Windows integration: react to commands from the tray, taskbar buttons and the
+ * global quick-add shortcut, and report the timer state back to the shell.
+ */
+import * as M from '@/core/timer';
+import { formatClock } from '@/core/dates';
+import { isDesktop, setLaunchAtLogin, setMiniMode, type DesktopCommand } from '@/platform/bridge';
+import { settings, useData } from '@/data/store';
+import { pauseTimer, resumeTimer, skipBreak, startBreak, startFocus, useTimer } from '@/timer/timerStore';
+import { askStop } from '@/ui/TimerScreen';
+import { useUI } from './ui';
+
+function run(cmd: DesktopCommand) {
+  switch (cmd) {
+    case 'start':
+      return void startFocus();
+    case 'pause':
+      return void pauseTimer();
+    case 'resume':
+      return void resumeTimer();
+    case 'stop':
+      return void askStop();
+    case 'startBreak':
+      return void startBreak();
+    case 'skipBreak':
+      return void skipBreak();
+    case 'enterMini':
+      useUI.setState({ miniMode: true, timerOpen: false });
+      return setMiniMode(true);
+    case 'exitMini':
+      useUI.setState({ miniMode: false });
+      return setMiniMode(false);
+    case 'quickAdd': {
+      useUI.setState({ miniMode: false, timerOpen: false, modal: null, paletteOpen: false });
+      setMiniMode(false);
+      // The list may need a frame to render after leaving the timer/mini view.
+      setTimeout(() => document.querySelector<HTMLInputElement>('.add-task input')?.focus(), 80);
+      return;
+    }
+  }
+}
+
+export function initDesktop() {
+  const d = window.pomotaskDesktop;
+  if (!isDesktop() || !d) return;
+  d.onCommand(run);
+  // Report the timer to the tray tooltip and taskbar buttons (once a second is plenty).
+  let last = '';
+  setInterval(() => {
+    const { s } = useTimer.getState();
+    const task = s.taskId ? (useData.getState().tasks[s.taskId]?.name ?? '') : '';
+    const state = { phase: s.phase, running: s.running, display: formatClock(M.display(s, Date.now())), task };
+    const sig = JSON.stringify(state);
+    if (sig !== last) {
+      last = sig;
+      d.timerState(state);
+    }
+  }, 1000);
+  // Keep the Windows login item in sync with the setting.
+  let launch: boolean | null = null;
+  useData.subscribe(() => {
+    const v = settings().launchAtLogin;
+    if (v !== launch) {
+      launch = v;
+      setLaunchAtLogin(v);
+    }
+  });
+  setLaunchAtLogin((launch = settings().launchAtLogin));
+}

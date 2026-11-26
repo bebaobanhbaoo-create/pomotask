@@ -2576,3 +2576,704 @@ input[type='range'] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* =====================================================================
+   Phone layout modeled on the original iPhone app:
+   project list (home) → task list with a centered title and "‹" back,
+   round red timer button floating at the bottom, no tab bar.
+   ===================================================================== */
+@media (max-width: 760px) {
+  .app.phone {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .app.phone > .main {
+    flex: 1;
+    min-height: 0;
+  }
+  .phone-home {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--panel);
+  }
+  .phone-home .header {
+    padding-top: var(--safe-top);
+    height: calc(var(--header-h) + var(--safe-top));
+    flex: none;
+  }
+  .sidebar.home {
+    position: static;
+    transform: none;
+    width: auto;
+    flex: 1;
+    min-height: 0;
+    padding-top: 0;
+    border-right: 0;
+    box-shadow: none;
+  }
+  .sidebar.home .nav {
+    padding-bottom: calc(96px + var(--safe-bottom));
+  }
+  .sidebar.home .nav-item {
+    height: 48px;
+    font-size: 16px;
+  }
+  .sidebar.home .sidebar-footer {
+    padding-bottom: calc(8px + var(--safe-bottom));
+  }
+  /* Standard iOS navigation bar: back · centered title · action. */
+  .app.phone .main-scroll {
+    padding-top: calc(12px + var(--safe-top));
+  }
+  .app.phone .main-title {
+    position: sticky;
+    top: 0;
+    margin: calc(-12px - var(--safe-top)) -12px 10px;
+    padding: calc(4px + var(--safe-top)) 4px 4px;
+    min-height: calc(48px + var(--safe-top));
+    justify-content: space-between;
+  }
+  .app.phone .main-title > div {
+    min-width: 40px;
+  }
+  .app.phone .main-title h1 {
+    position: absolute;
+    left: 56px;
+    right: 56px;
+    text-align: center;
+    font-size: 17px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+  .nav-back {
+    color: var(--accent);
+  }
+  /* No tab bar any more: full-height overlays. */
+  .app.phone .timer-screen,
+  .app.phone .screen {
+    bottom: 0;
+  }
+  .app.phone .main-scroll {
+    padding-bottom: calc(110px + var(--safe-bottom));
+  }
+  /* Stats as clocks (03:45) with tiny HH / MM captions. */
+  .stat .clock {
+    position: relative;
+    display: inline-block;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .clock .hm {
+    position: absolute;
+    top: -9px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-around;
+    font-size: 8px;
+    font-style: normal;
+    color: var(--text-3);
+    letter-spacing: 0.5px;
+  }
+  .stat .clock .hm i {
+    font-style: normal;
+  }
+  .stats {
+    padding-top: 18px;
+  }
+  /* Rows: multi-line names, play button on the right like the original. */
+  .task-row .name {
+    white-space: normal;
+    overflow: visible;
+    line-height: 1.35;
+  }
+  .task-row .play {
+    order: 5;
+    width: 26px;
+    height: 26px;
+    background: var(--accent-soft);
+  }
+  .task-row .right {
+    display: none;
+  }
+  .task-row .expand {
+    order: 4;
+  }
+}
+.tag-inline {
+  font-weight: 500;
+}
+
+/* Round red timer button (phone). */
+.timer-fab {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent), 0 2px 6px rgba(0, 0, 0, 0.15);
+  z-index: 30;
+  transition: transform 0.15s var(--ease);
+}
+.timer-fab:active {
+  transform: translateX(-50%) scale(0.92);
+}
+.timer-fab.break {
+  background: var(--success);
+}
+.timer-fab.paused {
+  opacity: 0.85;
+}
+.timer-fab svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.timer-fab .small-time {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Repeating task: rotating-arrow checkbox (original app, desktop and phone). */
+.check.repeat {
+  border-style: dashed;
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 70%, transparent);
+}
+.check.repeat.p1 {
+  color: var(--pri-low);
+  border-color: var(--pri-low);
+}
+.check.repeat.p2 {
+  color: var(--pri-medium);
+  border-color: var(--pri-medium);
+}
+.check.repeat.p3 {
+  color: var(--pri-high);
+  border-color: var(--pri-high);
+}
+.check.repeat svg {
+  display: block;
+}
+
+/* Subtasks expanded inline under their task. */
+.task-row .expand {
+  width: 28px;
+  height: 28px;
+  color: var(--text-3);
+}
+.sub-rows {
+  margin: -2px 0 6px 22px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+.sub-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  margin-top: 4px;
+  background: var(--panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.sub-row .check {
+  width: 16px;
+  height: 16px;
+}
+.sub-row .sub-name {
+  flex: 1;
+  cursor: pointer;
+}
+.sub-row.done .sub-name {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+
+/* White noise as a radio list (phone, original app). */
+.noise-list {
+  display: flex;
+  flex-direction: column;
+}
+.noise-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 16px;
+  text-align: left;
+}
+.noise-list .grow {
+  flex: 1;
+}
+.noise-list .radio {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-3);
+  position: relative;
+}
+.noise-list button.on .radio {
+  border-color: var(--accent);
+}
+.noise-list button.on .radio::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.noise-grid .grow {
+  flex: none;
+}
+
+/* Strict mode dialog. */
+.strict-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.strict-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+.strict-option:hover {
+  background: var(--hover);
+}
+.strict-option.on {
+  background: var(--accent-soft);
+}
+.strict-option small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.strict-option .grow {
+  flex: 1;
+}
+.timer-tools button.on {
+  color: #fff;
+}
+.timer-tools button.on svg {
+  color: var(--accent);
+}
+
+/* Ctrl+K command palette. */
+.palette-overlay {
+  place-items: start center;
+  padding-top: 12vh;
+}
+.palette {
+  width: min(100%, 560px);
+  background: var(--panel);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: modalIn 0.18s var(--ease);
+}
+.pal-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  height: 54px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-3);
+}
+.pal-search input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  color: var(--text);
+}
+kbd {
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  color: var(--text-3);
+}
+.pal-list {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  padding: 6px;
+}
+.pal-group {
+  font-size: 11px;
+  color: var(--text-3);
+  padding: 8px 10px 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.pal-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--text);
+}
+.pal-item.on {
+  background: var(--accent-soft);
+}
+.pal-item .grow {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Windows compact always-on-top window. */
+.mini-window {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  color: #fff;
+  overflow: hidden;
+}
+.mw-drag {
+  flex: 1;
+  min-width: 0;
+  -webkit-app-region: drag;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.mw-time {
+  font-size: 34px;
+  font-weight: 200;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.mw-task {
+  font-size: 12px;
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mw-ctl {
+  display: flex;
+  gap: 6px;
+}
+.mw-ctl button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.mw-ctl button:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+.mw-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+  transition: width 0.5s linear;
+}
+
+/* Day timeline ("Events" in the original app). */
+.day-timeline {
+  background: var(--panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.week-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.ws-day {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+.ws-wd {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.ws-num {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.ws-day.today .ws-num {
+  color: var(--accent);
+  font-weight: 600;
+}
+.ws-day.sel .ws-num {
+  background: var(--accent);
+  color: #fff;
+}
+.tl-head {
+  display: grid;
+  grid-template-columns: 52px 1fr 1fr;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.tl-allday {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  align-items: start;
+  gap: 4px;
+  padding: 6px 8px 6px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.tl-allday > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tl-chip {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel-2);
+  border-radius: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-scroll {
+  max-height: 62vh;
+  overflow-y: auto;
+}
+.tl-grid {
+  position: relative;
+  margin-left: 52px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.tl-hour {
+  position: absolute;
+  left: -52px;
+  right: 0;
+  border-top: 1px solid var(--border);
+  pointer-events: none;
+}
+.tl-hour span {
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.tl-now {
+  position: absolute;
+  left: -6px;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  z-index: 2;
+  pointer-events: none;
+}
+.tl-now::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.tl-col {
+  position: relative;
+  border-left: 1px solid var(--border);
+}
+.tl-block {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 11px;
+  color: #fff;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  cursor: pointer;
+  z-index: 1;
+}
+.tl-block.planned {
+  border-left: 3px solid;
+  font-weight: 500;
+}
+.tl-name {
+  flex: 1;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.3;
+}
+.tl-play {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  display: grid;
+  place-items: center;
+  color: inherit;
+  flex: none;
+}
+@media (max-width: 760px) {
+  .tl-scroll {
+    max-height: none;
+  }
+}
+
+/* Daily goal bar (Today list). */
+.goal-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -6px 2px 14px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.gb-label {
+  white-space: nowrap;
+}
+.gb-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.gb-track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.6s var(--ease);
+}
+.goal-bar.reached .gb-track i {
+  background: var(--success);
+}
+
+/* Add-task tools: inline on desktop, a wrapped row above the keyboard on phones. */
+.add-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+@media (max-width: 760px) {
+  .add-task {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 50px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .add-task input {
+    min-height: 40px;
+  }
+  .add-tools {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 0 4px 28px;
+    border-top: 1px solid var(--border);
+  }
+  .add-tools .chip-btn {
+    height: 32px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .add-tools .chip-btn.on {
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+    background: var(--accent-soft);
+  }
+}
+
+@media (max-width: 760px) {
+  /* Home is a menu, not a selection: no "active" highlight like the desktop sidebar. */
+  .sidebar.home .nav-item.active {
+    background: transparent;
+    font-weight: 400;
+  }
+  .sidebar.home .nav-item.active::before {
+    display: none;
+  }
+  .sidebar.home .nav-item:active {
+    background: var(--hover);
+  }
+}
+
+@media (max-width: 760px) {
+  /* Original iPhone timer: toolbar pinned to the bottom edge. */
+  .app.phone .timer-tools {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(14px + var(--safe-bottom));
+    justify-content: space-around;
+    gap: 0;
+    margin: 0;
+  }
+  .app.phone .today-summary {
+    position: absolute;
+    bottom: calc(84px + var(--safe-bottom));
+    margin: 0;
+  }
+  .app.phone .timer-actions {
+    margin-top: 34px;
+  }
+}
