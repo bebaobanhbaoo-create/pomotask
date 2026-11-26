@@ -69,6 +69,8 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
   Menu.setApplicationMenu(null);
+  // The title carries the live timer (shown on the taskbar button when labels are on); don't let the page reset it.
+  win.on('page-title-updated', (e) => e.preventDefault());
   if (st.maximized) win.maximize();
   win.once('ready-to-show', () => {
     if (!process.argv.includes('--hidden')) win.show();
@@ -92,13 +94,22 @@ function createWindow() {
           console.log('[smoke] mini window:', b.width + 'x' + b.height, 'alwaysOnTop=' + win.isAlwaysOnTop(), JSON.stringify(miniText));
           command('start');
           await new Promise((r) => setTimeout(r, 2500));
-          console.log('[smoke] tray tooltip after start:', JSON.stringify(timer), '| buttons:', timerButtons().map((x) => x.tooltip).join(' | '));
+          console.log('[smoke] tray tooltip after start:', JSON.stringify(timer), '| title:', JSON.stringify(win.getTitle()), '| badge:', badgeOn, '| buttons:', timerButtons().map((x) => x.tooltip).join(' | '));
           command('stop');
           await new Promise((r) => setTimeout(r, 600));
           command('exitMini');
           await new Promise((r) => setTimeout(r, 800));
           const nb = win.getBounds();
           console.log('[smoke] after exit mini:', nb.width + 'x' + nb.height, 'alwaysOnTop=' + win.isAlwaysOnTop());
+          command('start');
+          await new Promise((r) => setTimeout(r, 2500));
+          console.log('[smoke] taskbar while running:', JSON.stringify(win.getTitle()), '| badge:', badgeOn);
+          if (lastBadgePng) fs.writeFileSync(path.join(app.getPath('temp'), 'pomotask-badge.png'), lastBadgePng);
+          command('stop');
+          await new Promise((r) => setTimeout(r, 400));
+          await win.webContents.executeJavaScript("document.querySelector('.btn.danger')?.click()");
+          await new Promise((r) => setTimeout(r, 1500));
+          console.log('[smoke] taskbar after stop:', JSON.stringify(win.getTitle()), '| badge:', badgeOn);
         }
         quitting = true;
         app.quit();
@@ -238,6 +249,26 @@ ipcMain.on('timer-state', (_e, s) => {
   timer = { phase: String(s.phase), running: !!s.running, display: String(s.display ?? ''), task: String(s.task ?? '').slice(0, 60) };
   if (changed) updateThumbar();
   buildTrayMenu();
+  if (win && !mini) {
+    const title = timer.phase === 'idle' ? 'Pomotask' : `${timer.display}${timer.task ? ' · ' + timer.task : ''} – Pomotask`;
+    if (win.getTitle() !== title) win.setTitle(title);
+  }
+});
+/** Remaining minutes as images: overlay on the taskbar button + the tray icon, visible without hovering. */
+let badgeOn = false;
+let lastBadgePng = null; // smoke test only
+// 32px PNGs as 16-DIP images at 2x, so they stay sharp on high-DPI screens.
+const fromDataURL = (u) =>
+  typeof u === 'string' && u.startsWith('data:image/png;base64,') && u.length < 200000
+    ? nativeImage.createFromBuffer(Buffer.from(u.slice(22), 'base64'), { scaleFactor: 2 })
+    : null;
+ipcMain.on('badge', (_e, b) => {
+  const overlay = b && fromDataURL(b.overlay);
+  const trayImg = b && fromDataURL(b.tray);
+  badgeOn = !!overlay;
+  if (overlay && process.env.POMOTASK_SMOKE) lastBadgePng = overlay.toPNG({ scaleFactor: 2 });
+  if (win && process.platform === 'win32') win.setOverlayIcon(overlay, overlay ? String(b.description || '').slice(0, 60) : '');
+  if (tray) tray.setImage(trayImg || icon().resize({ width: 16, height: 16 }));
 });
 
 // ---------------- app lifecycle ----------------

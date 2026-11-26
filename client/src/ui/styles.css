@@ -3277,3 +3277,53 @@ kbd {
     margin-top: 34px;
   }
 }
+
+/* ---------- Settings → Data (JSON export / import) ---------- */
+.data-x p.small {
+  margin: 0 0 10px;
+  line-height: 1.45;
+}
+.data-x .row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+.data-x .row-btns .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.data-x .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.data-x textarea.mono {
+  width: 100%;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+.import-preview {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+}
+.import-preview .ok {
+  font-weight: 600;
+}
+.import-preview ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+.import-preview .err {
+  color: var(--accent);
+}
+.import-preview .err li {
+  font-size: 12px;
+  word-break: break-word;
+}

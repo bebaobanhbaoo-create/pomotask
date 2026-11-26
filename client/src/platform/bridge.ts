@@ -16,6 +16,8 @@ interface NativeDesktop {
   timerState(s: { phase: string; running: boolean; display: string; task: string }): void;
   onCommand(cb: (cmd: DesktopCommand) => void): void;
   getQuickAddShortcut(): Promise<string | null>;
+  /** Taskbar overlay + tray icon images (PNG data URLs); null = back to the normal icon. Missing in old builds. */
+  setBadge?(b: { overlay: string | null; tray: string | null; description: string }): void;
 }
 
 /** e.g. "Control+Alt+Space" → "Ctrl + Alt + Space"; null if no free combination was found. */

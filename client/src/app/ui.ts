@@ -4,7 +4,7 @@ import type { ListRef } from '@/core/lists';
 import type { ID } from '@/core/types';
 
 export type ModalName = 'settings' | 'report' | 'ranking' | 'forest' | 'group' | 'login' | null;
-export type SettingsTab = 'account' | 'premium' | 'general' | 'timer' | 'projects' | 'appearance' | 'about';
+export type SettingsTab = 'account' | 'premium' | 'general' | 'timer' | 'projects' | 'appearance' | 'data' | 'about';
 /** Phone navigation, like the original iPhone app: project list → task list. */
 export type MobileScreen = 'home' | 'list';
 

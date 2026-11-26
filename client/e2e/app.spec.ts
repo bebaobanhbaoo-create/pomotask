@@ -138,3 +138,29 @@ test('calendar day timeline (Events)', async ({ page }) => {
   await expect(page.locator('.tl-head')).toContainText('Đã lên lịch');
   await expect(page.locator('.tl-head')).toContainText('Đã hoàn thành');
 });
+
+test('JSON: import a plan with preview (no duplicates on re-import), export contains it', async ({ page }) => {
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('Nhập lịch');
+  await page.keyboard.press('Enter');
+  const plan = JSON.stringify({
+    format: 'pomotask',
+    version: 1,
+    tasks: [{ title: 'Lên lịch bởi AI', project: 'Kế hoạch', due: 'today', start: '09:00', pomodoros: 3, subtasks: ['Phần 1'] }],
+  });
+  const box = page.getByPlaceholder('Dán JSON vào đây…');
+  await box.fill(plan);
+  await page.getByRole('button', { name: 'Kiểm tra' }).click();
+  await expect(page.locator('.import-preview')).toContainText('1 nhiệm vụ mới');
+  await expect(page.locator('.import-preview')).toContainText('Dự án mới: Kế hoạch');
+  await page.getByRole('button', { name: 'Nhập', exact: true }).click();
+  await expect(page.locator('.import-preview')).toHaveCount(0);
+  await box.fill(plan);
+  await page.getByRole('button', { name: 'Kiểm tra' }).click();
+  await expect(page.locator('.import-preview')).toContainText('1 nhiệm vụ được cập nhật');
+  const exported = await page.evaluate(async () => (await import('/src/data/exchange.ts')).exportAll());
+  const task = exported.tasks.find((x: { title: string }) => x.title === 'Lên lịch bởi AI');
+  expect(task).toMatchObject({ project: 'Kế hoạch', start: '09:00', pomodoros: 3, subtasks: [{ title: 'Phần 1' }] });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.task-row .name', { hasText: 'Lên lịch bởi AI' })).toBeVisible();
+});

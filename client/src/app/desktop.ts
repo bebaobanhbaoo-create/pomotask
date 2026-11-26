@@ -9,6 +9,7 @@ import { settings, useData } from '@/data/store';
 import { pauseTimer, resumeTimer, skipBreak, startBreak, startFocus, useTimer } from '@/timer/timerStore';
 import { askStop } from '@/ui/TimerScreen';
 import { useUI } from './ui';
+import { badgeFor, drawBadge } from './taskbarBadge';
 
 function run(cmd: DesktopCommand) {
   switch (cmd) {
@@ -46,6 +47,7 @@ export function initDesktop() {
   d.onCommand(run);
   // Report the timer to the tray tooltip and taskbar buttons (once a second is plenty).
   let last = '';
+  let lastBadge = '';
   setInterval(() => {
     const { s } = useTimer.getState();
     const task = s.taskId ? (useData.getState().tasks[s.taskId]?.name ?? '') : '';
@@ -54,6 +56,13 @@ export function initDesktop() {
     if (sig !== last) {
       last = sig;
       d.timerState(state);
+    }
+    // Remaining minutes on the taskbar button and tray icon (redrawn only when the number/colour changes).
+    const b = badgeFor(s.phase, s.running, M.display(s, Date.now()), !(s.mode === 'stopwatch' && s.phase === 'work'));
+    const bsig = b ? b.text + b.color : '';
+    if (bsig !== lastBadge && d.setBadge) {
+      lastBadge = bsig;
+      d.setBadge(b ? { overlay: drawBadge(b, 32), tray: drawBadge(b, 32), description: state.display } : { overlay: null, tray: null, description: '' });
     }
   }, 1000);
   // Keep the Windows login item in sync with the setting.

@@ -52,6 +52,11 @@ Nguồn đối chiếu: 6 ảnh App Store (iPhone) và ảnh Google Play của F
 - **C (Windows)**: phím tắt thêm nhanh toàn hệ thống (Ctrl+Alt+Space, tự chuyển sang Ctrl+Shift+Space / Ctrl+Alt+N nếu bị chiếm); nút Bắt đầu/Tạm dừng/Dừng/Bỏ qua trên **taskbar**; **khay hệ thống** hiện thời gian còn lại + menu điều khiển; **cửa sổ mini** nổi trên cùng; **khởi động cùng Windows**; bảng lệnh **Ctrl+K**; phím ↑/↓ chọn nhiệm vụ, Delete xoá (có xác nhận).
 - Chưa làm: nút hành động ngay trong thông báo Windows (cần toast XML riêng của Windows).
 
+### 1.5 Xuất/nhập JSON + thời gian trên taskbar (đã làm)
+- **Xuất** (Cài đặt → Dữ liệu (JSON), hoặc Ctrl+K "Xuất dữ liệu"): toàn bộ dự án, nhãn, nhiệm vụ (tên dự án/nhãn thay cho id, giờ địa phương, nhiệm vụ con, lặp lại, ước tính, phút đã tập trung), tóm tắt và lịch sử Pomodoro — để người khác/AI đọc hiểu ngữ cảnh. Định dạng: [JSON-FORMAT.md](JSON-FORMAT.md).
+- **Nhập**: dán hoặc mở file → "Kiểm tra" hiện xem trước (số nhiệm vụ mới/cập nhật, dự án/nhãn mới, lỗi từng mục bằng tiếng Việt) → "Nhập". Trùng `id` hoặc trùng tên + dự án + ngày thì cập nhật, không nhân bản. Có nút sao chép hướng dẫn kèm ví dụ để gửi cho AI.
+- **Taskbar Windows**: số phút còn lại vẽ thành huy hiệu trên nút ứng dụng ở taskbar (overlay icon) và thay icon ở khay hệ thống — luôn nhìn thấy, không cần rê chuột, không cần cửa sổ mini. Đỏ = tập trung, xanh = nghỉ, xám = tạm dừng, ✓ = hết Pomodoro. Tiêu đề cửa sổ là "mm:ss · nhiệm vụ" (hiện trên taskbar nếu bật nhãn taskbar).
+
 ## 2. Bố cục giao diện (desktop)
 
 - **Header**: avatar + "Đăng nhập | Đăng ký" (trái); phải: Premium, Nhóm, Rừng, Bảng xếp hạng, Báo cáo, Thông báo, Cài đặt.
