@@ -196,7 +196,7 @@ function AlbumTab() {
 }
 
 /** Painted frame for a card: per pet and rarity, 5:7. */
-export const frameSrc = (card: CardDef) => `./pets/frames/${card.pet}-${card.rarity}.png`;
+export const frameSrc = (card: CardDef) => `./pets/frames/${card.pet}-${card.rarity}.webp`;
 
 /** The frame art is optional: until it is installed, the card keeps its tinted border. */
 function Frame({ card }: { card: CardDef }) {

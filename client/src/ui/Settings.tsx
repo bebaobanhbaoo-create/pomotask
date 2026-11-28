@@ -170,7 +170,7 @@ function StageSettings() {
         <div className="stage-picks">
           {[1, 2, 3, 4].map((n) => (
             <button key={n} className={'pick' + (st.taskbarStageBg === n ? ' on' : '')} onClick={() => void updateSettings({ taskbarStageBg: n })} aria-label={`${n}`}>
-              <img src={`./pets/stage/stage-${n}.png`} alt="" />
+              <img src={`./pets/stage/stage-${n}.webp`} alt="" />
             </button>
           ))}
           <button className={'pick none' + (st.taskbarStageBg === 0 ? ' on' : '')} onClick={() => void updateSettings({ taskbarStageBg: 0 })}>

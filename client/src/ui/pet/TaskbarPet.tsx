@@ -203,7 +203,7 @@ export function TaskbarStage() {
 
   return (
     <div className={'tb-stage' + (s.atTop ? ' at-top' : '')} style={{ ['--bar' as string]: `${s.bar ?? 46}px` }} onDoubleClick={() => send('open')} onContextMenu={(e) => (e.preventDefault(), send('menu'))}>
-      {!!s.bg && <div className="tb-floor" style={{ borderImageSource: `url(./pets/stage/stage-${s.bg}.png)` }} />}
+      {!!s.bg && <div className="tb-floor" style={{ borderImageSource: `url(./pets/stage/stage-${s.bg}.webp)` }} />}
       {bubble && (
         <div
           className={'tb-think ' + bubble.tone}

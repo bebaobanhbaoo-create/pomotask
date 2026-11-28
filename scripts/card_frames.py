@@ -105,7 +105,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("sheet")
     ap.add_argument("--out", default="client/public/pets/frames")
-    ap.add_argument("--width", type=int, default=460)
+    ap.add_argument("--width", type=int, default=340)
+    ap.add_argument("--quality", type=int, default=84)
     args = ap.parse_args()
 
     sheet = Image.open(args.sheet)
@@ -118,7 +119,7 @@ def main() -> None:
         print(f"!! found {len(boxes)} frames, expected {len(names)}")
     for name, box in zip(names, boxes):
         cell = sheet.crop(box)
-        to_card(to_transparent(cell), width=args.width).save(out / f"{name}.png")
+        to_card(to_transparent(cell), width=args.width).save(out / f"{name}.webp", quality=args.quality, method=6)
     print(f"saved {min(len(boxes), len(names))} frames to", out.resolve())
 
 

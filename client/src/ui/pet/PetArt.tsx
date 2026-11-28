@@ -30,7 +30,7 @@ export interface ArtProps {
   title?: string;
 }
 
-export const formSrc = (pet: PetId, form: Form) => `./pets/${pet}-f${form}.png`;
+export const formSrc = (pet: PetId, form: Form) => `./pets/${pet}-f${form}.webp`;
 
 export function petForm(stage: 0 | 1 | 2 = 0, form?: Form, skin?: boolean): Form {
   if (form) return form;

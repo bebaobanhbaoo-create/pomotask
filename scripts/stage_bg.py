@@ -59,7 +59,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("sheet")
     ap.add_argument("--out", default="client/public/pets/stage")
-    ap.add_argument("--height", type=int, default=120)
+    ap.add_argument("--height", type=int, default=110)
+    ap.add_argument("--quality", type=int, default=86)
     args = ap.parse_args()
 
     sheet = Image.open(args.sheet).convert("RGB")
@@ -69,7 +70,7 @@ def main() -> None:
     for i, (y0, y1) in enumerate(found, start=1):
         band = cut(sheet.crop((0, y0, sheet.width, y1)))
         w = round(band.width * args.height / band.height)
-        band.resize((w, args.height), Image.LANCZOS).save(out / f"stage-{i}.png")
+        band.resize((w, args.height), Image.LANCZOS).save(out / f"stage-{i}.webp", quality=args.quality, method=6)
     print(f"saved {len(found)} platforms to", out.resolve())
 
 

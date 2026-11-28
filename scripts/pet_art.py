@@ -128,6 +128,7 @@ def main() -> None:
     ap.add_argument("sheet")
     ap.add_argument("--out", default="client/public/pets")
     ap.add_argument("--size", type=int, default=320)
+    ap.add_argument("--quality", type=int, default=86)
     args = ap.parse_args()
 
     sheet = Image.open(args.sheet).convert("RGB")
@@ -158,7 +159,7 @@ def main() -> None:
         if cut is None:
             print(f"!! {name}: not found")
             continue
-        square(cut, args.size).save(out / f"{name}.png")
+        square(cut, args.size).save(out / f"{name}.webp", quality=args.quality, method=6)
     print(f"saved {len(boxes)} to", out.resolve())
     assert names  # names kept for reference
 
