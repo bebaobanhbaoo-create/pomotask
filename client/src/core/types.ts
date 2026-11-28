@@ -144,6 +144,12 @@ export interface Settings extends SyncMeta {
   taskbarPet: boolean;
   /** Which pets stand there (empty = the active one). Shown pets get hungry faster. */
   taskbarPets: ID[];
+  /** Width of the stage, in logical pixels: the gap on your taskbar. */
+  taskbarStageWidth: number;
+  /** Distance from the right edge of the screen to the stage. */
+  taskbarStageRight: number;
+  /** Which painted platform the pets stand on (1–4), 0 = none. */
+  taskbarStageBg: number;
   /** How demanding raising a pet is. */
   petDifficulty: 'easy' | 'normal' | 'harsh';
 }

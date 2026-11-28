@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('pomotaskDesktop', {
   timerState: (s) => ipcRenderer.send('timer-state', s),
   getQuickAddShortcut: () => ipcRenderer.invoke('quick-add-shortcut'),
   setBadge: (b) => ipcRenderer.send('badge', b),
-  setTaskbarPet: (on) => ipcRenderer.send('taskbar-pet', !!on),
+  setTaskbarPet: (on, layout) => ipcRenderer.send('taskbar-pet', !!on, layout),
   setPetState: (s) => ipcRenderer.send('pet-state', s),
   petReady: () => ipcRenderer.send('pet-ready'),
   petInteractive: (on) => ipcRenderer.send('pet-interactive', !!on),

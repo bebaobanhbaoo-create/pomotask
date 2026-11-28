@@ -46,6 +46,10 @@ export function defaultSettings(): Settings {
     featurePet: true,
     taskbarPet: true,
     taskbarPets: [],
+    // Measured on a 1536-wide taskbar: the gap between the apps and the tray.
+    taskbarStageWidth: 224,
+    taskbarStageRight: 338,
+    taskbarStageBg: 1,
     petDifficulty: 'harsh',
     featureGroup: true,
     visibleSmartLists: DEFAULT_SMART_LISTS,

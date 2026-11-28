@@ -156,41 +156,52 @@ function createWindow() {
 
 // ---------------- taskbar companion (the pet standing on the taskbar) ----------------
 
-// The stage takes the middle fifth of the screen, as its own strip of taskbar.
-const PET_FIFTH = 1 / 5;
-const PET_H = 112;
+// The stage sits in the gap on the taskbar: never taller than the taskbar
+// itself, and only as wide as the empty space the user measured.
+let petLayout = { width: 224, right: 338 };
+/** Room above the taskbar for the clock bubble; the pets stay below it. */
+const PET_CLOCK = 28;
 let petWin = null;
 let petState = { pet: 'tomi', stage: 0, skin: false, phase: 'idle', running: false, display: '', task: '', hungry: false };
 
-/** Where the taskbar is and how tall, from the gap between the screen and the work area. */
+/**
+ * The strip the stage occupies: as wide as the gap on the taskbar, as tall as
+ * the taskbar itself, plus a little headroom above it for the clock bubble.
+ */
 function petBounds() {
   const d = screen.getPrimaryDisplay();
   const { bounds: b, workArea: w } = d;
-  const width = Math.round(b.width * PET_FIFTH);
-  const x = b.x + Math.round(b.width * 2 * PET_FIFTH);
   const bottom = b.y + b.height - (w.y + w.height);
   const top = w.y - b.y;
-  if (bottom > 4) return { x, y: b.y + b.height - bottom - PET_H + Math.min(bottom - 4, 34), width, height: PET_H };
-  if (top > 4) return { x, y: b.y + top - 10, width, height: PET_H };
-  return { x, y: b.y + b.height - PET_H - 8, width, height: PET_H };
+  const bar = Math.max(28, Math.min(80, bottom > 4 ? bottom : top > 4 ? top : 48));
+  const width = Math.max(90, Math.min(b.width, Math.round(petLayout.width)));
+  const x = Math.max(b.x, b.x + b.width - Math.round(petLayout.right) - width);
+  const atTop = top > 4 && bottom <= 4;
+  const y = atTop ? b.y : b.y + b.height - bar - PET_CLOCK;
+  return { x, y, width, height: bar + PET_CLOCK, bar, atTop };
 }
 
 function placePet() {
-  if (petWin && !petWin.isDestroyed()) petWin.setBounds(petBounds());
+  if (!petWin || petWin.isDestroyed()) return;
+  const { x, y, width, height } = petBounds();
+  petWin.setBounds({ x, y, width, height });
+  sendPetState();
 }
 
 function sendPetState() {
-  if (petWin && !petWin.isDestroyed()) petWin.webContents.send('pet-state', petState);
+  if (!petWin || petWin.isDestroyed()) return;
+  const { bar, atTop } = petBounds();
+  petWin.webContents.send('pet-state', { ...petState, bar, atTop });
 }
 
 function createPetWindow() {
   if (petWin && !petWin.isDestroyed()) return petWin;
-  const b = petBounds();
+  const pb = petBounds();
   petWin = new BrowserWindow({
-    x: b.x,
-    y: b.y,
-    width: b.width,
-    height: b.height,
+    x: pb.x,
+    y: pb.y,
+    width: pb.width,
+    height: pb.height,
     show: false,
     frame: false,
     transparent: true,
@@ -234,6 +245,7 @@ function petDemo() {
       { id: 'mochi', stage: 0, skin: false, hungry: true },
       { id: 'sora', stage: 2, skin: false, hungry: false },
     ],
+    bg: Number(process.env.POMOTASK_PET_DEMO) || 1,
     phase: 'work',
     running: true,
     display: '18:42',
@@ -242,7 +254,11 @@ function petDemo() {
   sendPetState();
 }
 
-function setTaskbarPet(on) {
+function setTaskbarPet(on, layout) {
+  if (layout && typeof layout.width === 'number' && typeof layout.right === 'number') {
+    petLayout = { width: layout.width, right: layout.right };
+    placePet();
+  }
   if (on) createPetWindow();
   else if (petWin && !petWin.isDestroyed()) petWin.close();
 }
@@ -356,7 +372,7 @@ ipcMain.on('launch-at-login', (_e, on) => {
   if (!app.isPackaged) return; // only meaningful for the installed app
   app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] });
 });
-ipcMain.on('taskbar-pet', (_e, on) => setTaskbarPet(!!on));
+ipcMain.on('taskbar-pet', (_e, on, layout) => setTaskbarPet(!!on, layout));
 ipcMain.on('pet-state', (_e, s) => {
   if (!s || typeof s !== 'object' || process.env.POMOTASK_PET_DEMO) return;
   petState = { ...petState, ...s };

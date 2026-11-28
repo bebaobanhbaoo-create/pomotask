@@ -79,6 +79,7 @@ export function initDesktop() {
       const next = {
         ...state,
         pets: ids.map((id) => ({ id, stage: care.pets[id]?.level ?? 0, skin: !!col.skinOn[id], hungry: (care.pets[id]?.hunger ?? 100) < 25, lead: id === col.activePet })),
+        bg: settings().taskbarStageBg,
       };
       const psig = JSON.stringify(next);
       if (psig !== lastPet) {
@@ -87,12 +88,13 @@ export function initDesktop() {
       }
     }
   }, 1000);
-  let petOn: boolean | null = null;
+  let petSig: string | null = null;
   const syncPetWindow = () => {
-    const v = settings().taskbarPet;
-    if (v !== petOn) {
-      petOn = v;
-      setTaskbarPet(v);
+    const st = settings();
+    const sig = JSON.stringify([st.taskbarPet, st.taskbarStageWidth, st.taskbarStageRight]);
+    if (sig !== petSig) {
+      petSig = sig;
+      setTaskbarPet(st.taskbarPet, { width: st.taskbarStageWidth, right: st.taskbarStageRight });
     }
   };
   useData.subscribe(syncPetWindow);

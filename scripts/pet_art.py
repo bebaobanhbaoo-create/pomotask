@@ -66,12 +66,14 @@ def cut_background(
         return None
     mask = ndimage.binary_closing(ndimage.binary_fill_holes(lab == biggest), np.ones((5, 5)))
 
-    # Soft matte: the further from the paper colour, the more opaque, so wisps
-    # of fur and glow fade out instead of ending in a hard rectangle.
+    # The character itself is fully opaque — white fur and pale clothes must not
+    # turn see-through. Only just outside it does the matte soften, so wisps of
+    # fur, flame and glow fade out instead of ending in a hard edge.
     dist = np.min(np.max(np.abs(rgb[:, :, None, :] - corners[None, None, :, :]), axis=3), axis=2).astype(np.float32)
     soft = np.clip((dist - soft_lo) / max(1, soft_hi - soft_lo), 0, 1)
-    alpha = np.where(mask, np.maximum(soft, 0.4), soft)
-    alpha = np.where(ndimage.binary_dilation(mask, np.ones((11, 11))), alpha, 0)
+    halo = ndimage.binary_dilation(mask, np.ones((15, 15))) & ~mask
+    alpha = np.where(mask, 1.0, np.where(halo, soft, 0.0))
+    alpha = np.clip(ndimage.gaussian_filter(alpha, 0.6), 0, 1)
 
     res = Image.fromarray(np.dstack([np.asarray(img.convert("RGB")), (alpha * 255).astype(np.uint8)]))
     box = res.getbbox()

@@ -533,4 +533,11 @@ export const vi: Dict = {
   taskbar_show_pet: 'Đưa lên taskbar',
   taskbar_hide_pet: 'Cất khỏi taskbar',
   taskbar_pick_hint: 'Pet đứng trên taskbar luôn thức và đói nhanh hơn {0}%. Tối đa 4 con cùng lúc.',
+  stage_bg: 'Sàn sân khấu',
+  stage_bg_hint: 'Chỗ cho pet đứng',
+  stage_bg_none: 'Không',
+  stage_size: 'Vị trí trên taskbar',
+  stage_size_hint: 'Bề rộng ô trống trên taskbar của bạn, và khoảng cách tới mép phải',
+  stage_width: 'Rộng',
+  stage_right: 'Cách phải',
 };

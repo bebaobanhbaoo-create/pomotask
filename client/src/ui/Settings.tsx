@@ -32,7 +32,7 @@ const TABS: { id: SettingsTab; icon: ReactNode; label: Key }[] = [
   { id: 'about', icon: <Info size={16} />, label: 'about' },
 ];
 
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.5.0';
 
 export function SettingsModal() {
   const tab = useUI((s) => s.settingsTab);
@@ -149,11 +149,46 @@ function General() {
           <Row label={t('taskbar_pet')} hint={t('taskbar_pet_hint')}>
             <Switch on={st.taskbarPet} onChange={(v) => void updateSettings({ taskbarPet: v })} label={t('taskbar_pet')} />
           </Row>
+          {st.taskbarPet && <StageSettings />}
           <div className="set-title">{t('shortcuts')}</div>
           <p className="small muted">{t('shortcuts_list')}</p>
         </>
       )}
     </div>
+  );
+}
+
+/** Where the pets stand on the taskbar, and what they stand on. */
+function StageSettings() {
+  const st = useSettings();
+  const num = (v: string, fallback: number) => Math.max(60, Math.min(1200, Number(v) || fallback));
+  return (
+    <>
+      <Row label={t('stage_bg')} hint={t('stage_bg_hint')}>
+        <div className="stage-picks">
+          {[1, 2, 3, 4].map((n) => (
+            <button key={n} className={'pick' + (st.taskbarStageBg === n ? ' on' : '')} onClick={() => void updateSettings({ taskbarStageBg: n })} aria-label={`${n}`}>
+              <img src={`./pets/stage/stage-${n}.png`} alt="" />
+            </button>
+          ))}
+          <button className={'pick none' + (st.taskbarStageBg === 0 ? ' on' : '')} onClick={() => void updateSettings({ taskbarStageBg: 0 })}>
+            {t('stage_bg_none')}
+          </button>
+        </div>
+      </Row>
+      <Row label={t('stage_size')} hint={t('stage_size_hint')}>
+        <div className="stage-nums">
+          <label>
+            {t('stage_width')}
+            <input className="input" type="number" value={st.taskbarStageWidth} min={60} max={1200} step={10} onChange={(e) => void updateSettings({ taskbarStageWidth: num(e.target.value, 224) })} />
+          </label>
+          <label>
+            {t('stage_right')}
+            <input className="input" type="number" value={st.taskbarStageRight} min={60} max={1200} step={10} onChange={(e) => void updateSettings({ taskbarStageRight: num(e.target.value, 338) })} />
+          </label>
+        </div>
+      </Row>
+    </>
   );
 }
 

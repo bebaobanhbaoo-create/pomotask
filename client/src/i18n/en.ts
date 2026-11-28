@@ -544,6 +544,13 @@ export const en = {
   taskbar_show_pet: 'Put on the taskbar',
   taskbar_hide_pet: 'Take off the taskbar',
   taskbar_pick_hint: 'Pets on the taskbar are always awake and get hungry {0}% faster. Up to four at a time.',
+  stage_bg: 'Stage',
+  stage_bg_hint: 'What the pets stand on',
+  stage_bg_none: 'None',
+  stage_size: 'Place on the taskbar',
+  stage_size_hint: 'Width of the gap on your taskbar, and how far it sits from the right edge',
+  stage_width: 'Width',
+  stage_right: 'From the right',
 };
 
 export type Dict = typeof en;

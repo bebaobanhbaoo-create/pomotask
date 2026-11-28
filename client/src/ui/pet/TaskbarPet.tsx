@@ -24,13 +24,19 @@ export interface StagePet {
 
 export interface TaskbarPetState {
   pets: StagePet[];
+  /** Which painted platform to stand on (1–4), 0 = none. */
+  bg?: number;
+  /** Height of the taskbar itself; the rest of the window is headroom. */
+  bar?: number;
+  /** The taskbar is at the top of the screen, so the clock hangs below. */
+  atTop?: boolean;
   phase: 'idle' | 'work' | 'workDone' | 'shortBreak' | 'longBreak';
   running: boolean;
   display: string;
   task: string;
 }
 
-const DEFAULT: TaskbarPetState = { pets: [{ id: 'tomi', stage: 0, skin: false, hungry: false, lead: true }], phase: 'idle', running: false, display: '', task: '' };
+const DEFAULT: TaskbarPetState = { pets: [{ id: 'tomi', stage: 0, skin: false, hungry: false, lead: true }], bg: 1, phase: 'idle', running: false, display: '', task: '' };
 
 /** How the lead pet behaves, from the timer. */
 export function moodFor(s: TaskbarPetState, pet: StagePet): Mood {
@@ -69,7 +75,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
  * another; when two neighbours reach the fence between their lanes they turn
  * and greet each other.
  */
-function useWander(pets: StagePet[], busy: boolean, leadId?: PetId) {
+function useWander(pets: StagePet[], busy: boolean, leadId: PetId | undefined, startX: number) {
   const [, tick] = useState(0);
   const walkers = useRef(new Map<PetId, Walker>());
   const n = pets.length;
@@ -77,22 +83,23 @@ function useWander(pets: StagePet[], busy: boolean, leadId?: PetId) {
   useEffect(() => {
     const m = walkers.current;
     pets.forEach((p, i) => {
-      if (!m.has(p.id)) m.set(p.id, { x: (i + 0.5) / pets.length, dir: i % 2 ? -1 : 1, state: 'stand', left: rand(700, 2400), greet: 0 });
+      if (!m.has(p.id)) m.set(p.id, { x: startX + ((i + 0.5) / pets.length) * (1 - startX), dir: i % 2 ? -1 : 1, state: 'stand', left: rand(700, 2400), greet: 0 });
     });
     for (const id of [...m.keys()]) if (!pets.some((p) => p.id === id)) m.delete(id);
   }, [pets]);
 
   useEffect(() => {
     const STEP = 110;
-    const lane = 1 / Math.max(1, n);
-    const margin = Math.min(0.1, lane * 0.28);
+    // Lanes share whatever is left of the stage once the clock has its corner.
+    const lane = (1 - startX) / Math.max(1, n);
+    const margin = Math.min(0.08, lane * 0.26);
     const t = setInterval(() => {
       const m = walkers.current;
       const order = pets.map((p) => p.id);
       for (const [id, w] of m) {
         const i = Math.max(0, order.indexOf(id));
-        const lo = i * lane + margin;
-        const hi = (i + 1) * lane - margin;
+        const lo = startX + i * lane + margin;
+        const hi = startX + (i + 1) * lane - margin;
         w.left -= STEP;
         if (w.greet > 0) w.greet -= STEP;
         // A pet whose lane moved (one joined or left) walks back into it.
@@ -127,7 +134,7 @@ function useWander(pets: StagePet[], busy: boolean, leadId?: PetId) {
         const a = m.get(order[i]);
         const b = m.get(order[i + 1]);
         if (!a || !b || a.greet > 0 || b.greet > 0) continue;
-        const fence = (i + 1) * lane;
+        const fence = startX + (i + 1) * lane;
         if (fence - a.x < lane * 0.34 && b.x - fence < lane * 0.34 && Math.random() < 0.22) {
           a.greet = b.greet = 2600;
           a.state = b.state = 'stand';
@@ -140,7 +147,7 @@ function useWander(pets: StagePet[], busy: boolean, leadId?: PetId) {
       tick((v) => v + 1);
     }, 110);
     return () => clearInterval(t);
-  }, [busy, leadId, n, pets]);
+  }, [busy, leadId, n, pets, startX]);
 
   return walkers.current;
 }
@@ -179,29 +186,47 @@ export function TaskbarStage() {
   const pets = s.pets.length ? s.pets : DEFAULT.pets;
   const busy = s.phase !== 'idle' && s.running;
   const lead = pets.find((p) => p.lead) ?? pets[0];
-  const walkers = useWander(pets, busy, lead?.id);
   const bubble = bubbleFor(s);
+  const walkers = useWander(pets, busy, lead?.id, 0.04);
+  // The thought bubble rides above whichever pet the timer belongs to.
+  const leadX = (lead && walkers.get(lead.id)?.x) ?? 0.5;
   const send = (cmd: 'toggle' | 'open' | 'menu') => window.pomotaskDesktop?.petAction?.(cmd);
   const phases = useMemo(() => Object.fromEntries(pets.map((p, i) => [p.id, i * 0.37])), [pets]);
+  // The stage is only as tall as the taskbar, so the pets are sized from it.
+  const [petSize, setPetSize] = useState(42);
+  useEffect(() => {
+    const fit = () => setPetSize(Math.max(26, Math.min(64, Math.round((s.bar ?? 46) * 0.94))));
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [s.bar]);
 
   return (
-    <div className="tb-stage" onDoubleClick={() => send('open')} onContextMenu={(e) => (e.preventDefault(), send('menu'))}>
+    <div className={'tb-stage' + (s.atTop ? ' at-top' : '')} style={{ ['--bar' as string]: `${s.bar ?? 46}px` }} onDoubleClick={() => send('open')} onContextMenu={(e) => (e.preventDefault(), send('menu'))}>
+      {!!s.bg && <div className="tb-floor" style={{ borderImageSource: `url(./pets/stage/stage-${s.bg}.png)` }} />}
+      {bubble && (
+        <div
+          className={'tb-think ' + bubble.tone}
+          title={s.task || undefined}
+          style={{ left: `clamp(62px, ${(leadX * 100).toFixed(1)}%, calc(100% - 62px))` }}
+        >
+          <span className="bub">
+            {bubble.text}
+            {s.task && <small>{s.task}</small>}
+          </span>
+          <i className="d1" />
+          <i className="d2" />
+        </div>
+      )}
       {pets.map((p) => {
         const w = walkers.get(p.id);
         const x = w ? w.x : 0.5;
         const greeting = (w?.greet ?? 0) > 0;
         const mood: Mood = greeting ? 'talk' : w?.state === 'walk' ? 'walk' : moodFor(s, p);
-        const isLead = p.id === lead?.id;
         return (
           <div key={p.id} className="tb-slot" style={{ left: `${x * 100}%` }}>
-            {isLead && bubble && (
-              <div className={'tb-bubble ' + bubble.tone}>
-                {bubble.text}
-                {s.task && <small>{s.task}</small>}
-              </div>
-            )}
-            {greeting && !(isLead && bubble) && <div className="tb-bubble chat">♥</div>}
-            <PetArt pet={p.id} stage={p.stage} skin={p.skin} mood={mood} size={70} animate flip={w?.dir === -1} phase={phases[p.id] ?? 0} onClick={() => send('toggle')} title={p.id} />
+            {greeting && <span className="tb-heart">♥</span>}
+            <PetArt pet={p.id} stage={p.stage} skin={p.skin} mood={mood} size={petSize} animate flip={w?.dir === -1} phase={phases[p.id] ?? 0} onClick={() => send('toggle')} title={p.id} />
           </div>
         );
       })}

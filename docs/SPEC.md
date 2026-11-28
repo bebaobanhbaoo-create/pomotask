@@ -76,6 +76,17 @@ Nguồn đối chiếu: 6 ảnh App Store (iPhone) và ảnh Google Play của F
 - **Cài đặt → Chung → Độ khó nuôi**: Dễ / Thường / Khắc nghiệt (mặc định Khắc nghiệt).
 - Toàn bộ tính lại từ nhật ký sự kiện cộng bản ghi tập trung (`core/pet/care.ts`), không lưu thêm trạng thái nào nên hai máy luôn ra cùng kết quả.
 
+### 1.8 Nhân vật minh hoạ, sân khấu trên taskbar, khung thẻ
+- **Hình nhân vật**: 24 ảnh (6 pet × 4 dạng) tách từ bảng nhân vật bằng `scripts/pet_art.py`, tự dò từng con nên không bị cắt cụt.
+- **Hoạt ảnh theo tâm trạng**: thở, nhún nhảy, đi, gật gù khi ăn, ngủ, rung nhẹ khi tập trung, rũ khi buồn; kèm hạt (zzz, lấp lánh, mồ hôi, vụn thức ăn).
+- **Sân khấu taskbar**: cửa sổ trong suốt nằm đúng ô trống trên taskbar (mặc định rộng 224, cách mép phải 338, đo trên máy 1536px), cao bằng đúng chiều cao taskbar; chỉ bong bóng nghĩ được phép nhô lên trên. Chuột bấm xuyên qua, trừ khi trỏ vào pet.
+- **Nhiều pet cùng lúc** (tối đa 4), mỗi con một làn riêng nên không đè nhau; đi lại, quay đầu, gặp nhau thì chào và hiện trái tim.
+- **Bong bóng nghĩ** bám theo con đang chạy đồng hồ, có hai chấm nhỏ như đang suy nghĩ, kẹp trong mép sân khấu.
+- **Sàn sân khấu**: 4 mẫu tách bằng `scripts/stage_bg.py`, vẽ bằng `border-image` 3 lát nên hai đầu giữ nguyên tỉ lệ, chỉ phần giữa giãn ngang.
+- **Pet đứng trên taskbar đói nhanh hơn** (mức Khắc nghiệt: 1,6 lần) và luôn thức.
+- **Khung thẻ**: 24 khung theo pet × độ hiếm, tách bằng `scripts/card_frames.py`, kéo về tỉ lệ 5:7 bằng 3 lát ngang nên bốn góc không méo.
+- Chỉnh sàn, bề rộng và vị trí sân khấu trong Cài đặt → Chung.
+
 - **Taskbar Windows**: cửa sổ trong suốt luôn trên cùng đặt pet đang chọn đứng trên taskbar kèm bong bóng thời gian còn lại (đỏ = tập trung, xanh = nghỉ, xám = tạm dừng). Bấm để chạy/tạm dừng, bấm đúp mở app, chuột phải ra menu, kéo để đổi chỗ. Tắt được trong Cài đặt -> Chung.
 
 ## 2. Bố cục giao diện (desktop)

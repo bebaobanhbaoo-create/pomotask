@@ -65,7 +65,7 @@ Build bản cài trỏ sẵn tới server của bạn (thay địa chỉ bằng 
 $env:VITE_SYNC_URL="https://pomotask.ten-ban.workers.dev/api"; npm run dist:win
 ```
 
-File cài nằm ở `client\release\Pomotask Setup 0.4.0.exe`. Cài xong thì đăng nhập **cùng tài khoản** với iPhone.
+File cài nằm ở `client\release\Pomotask Setup 0.5.0.exe`. Cài xong thì đăng nhập **cùng tài khoản** với iPhone.
 (Nếu dùng bản cài cũ: **Đăng nhập → Máy chủ đồng bộ**, rồi dán địa chỉ `/api` vào.)
 
 Muốn bản Windows tự báo khi có phiên bản mới: đưa file `.exe` lên đâu đó (ví dụ Google Drive), rồi điền `DESKTOP_VERSION` và `DESKTOP_DOWNLOAD_URL` trong `worker/wrangler.toml` và chạy `npm run deploy`.

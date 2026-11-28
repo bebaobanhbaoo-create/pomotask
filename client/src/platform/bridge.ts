@@ -20,7 +20,7 @@ interface NativeDesktop {
   setBadge?(b: { overlay: string | null; tray: string | null; description: string }): void;
   /** Taskbar companion window (main window → pet window and back). */
   setPetState?(s: unknown): void;
-  setTaskbarPet?(on: boolean): void;
+  setTaskbarPet?(on: boolean, layout?: { width: number; right: number }): void;
   onPetState?(cb: (s: Record<string, unknown>) => void): void;
   petReady?(): void;
   petInteractive?(on: boolean): void;
@@ -38,8 +38,8 @@ export function setMiniMode(on: boolean) {
 }
 
 /** Show or hide the pet standing on the Windows taskbar. */
-export function setTaskbarPet(on: boolean) {
-  window.pomotaskDesktop?.setTaskbarPet?.(on);
+export function setTaskbarPet(on: boolean, layout?: { width: number; right: number }) {
+  window.pomotaskDesktop?.setTaskbarPet?.(on, layout);
 }
 
 export function setLaunchAtLogin(on: boolean) {
