@@ -277,3 +277,67 @@ describe('raising a pet (harsh)', () => {
     expect(CARE.easy.noFocusDayPenalty).toBe(0);
   });
 });
+
+describe('two devices that both spent the same thing', () => {
+  const ev = (e: Partial<PetEvent> & { kind: PetEvent['kind']; id: string }): PetEvent => ({ at: 1, ...e }) as PetEvent;
+  const st = (...events: PetEvent[]): PetState => ({ events });
+  const dup = (card: string, n: number) => st(...Array.from({ length: n }, (_, i) => ev({ id: `p${i}`, at: i + 1, kind: 'pack', pack: 'bronze', paid: 'coins', cards: [card] })));
+
+  it('never lets star dust go negative when both devices crafted', () => {
+    const base = st(ev({ id: 'g', kind: 'grant', dust: 600 }));
+    const a = { events: [...base.events, ev({ id: 'c1', at: 2, kind: 'craft', card: 'tomi-seed', dust: 600 })] };
+    const b = { events: [...base.events, ev({ id: 'c2', at: 3, kind: 'craft', card: 'tomi-water', dust: 600 })] };
+    const col = collection(mergePet(a, b));
+    expect(col.dust).toBe(0);
+    expect(col.dust).toBeGreaterThanOrEqual(0);
+  });
+
+  it('never lets the wish counter go negative when both devices spent it', () => {
+    const a = ev({ id: 'w1', at: 2, kind: 'pack', pack: 'bronze', paid: 'coins', cards: ['tomi-seed'], wishPick: PET_CARD.bong });
+    const b = ev({ id: 'w2', at: 3, kind: 'pack', pack: 'bronze', paid: 'coins', cards: ['tomi-water'], wishPick: PET_CARD.mochi });
+    const col = collection(mergePet(st(a), st(b)));
+    expect(col.wish).toBeGreaterThanOrEqual(0);
+  });
+
+  it('does not hand out a free card when the same duplicates are fused twice', () => {
+    const cardId = CARDS.find((c) => c.rarity === 'common')!.id;
+    const base = dup(cardId, 11); // one copy to keep, ten to spend
+    const spend = { [cardId]: 10 };
+    const a = { events: [...base.events, ev({ id: 'f1', at: 50, kind: 'fuse', spent: spend, got: 'tomi-warrior' })] };
+    const b = { events: [...base.events, ev({ id: 'f2', at: 51, kind: 'fuse', spent: spend, got: 'tomi-cheer' })] };
+    const col = collection(mergePet(a, b));
+    // Only the fuse the duplicates could pay for counts.
+    expect(col.cards['tomi-warrior'] ?? 0).toBe(1);
+    expect(col.cards['tomi-cheer'] ?? 0).toBe(0);
+    expect(col.cards[cardId]).toBe(1);
+  });
+
+  it('a fuse naming cards that are not there pays out nothing', () => {
+    const col = collection(st(ev({ id: 'f', kind: 'fuse', spent: { 'tomi-seed': 10 }, got: 'tomi-general' })));
+    expect(col.cards['tomi-general']).toBeUndefined();
+    expect(col.distinct).toBe(0);
+  });
+
+  it('a dust-paid pack costs its listed price', () => {
+    const col = collection(st(ev({ id: 'g', kind: 'grant', dust: 500 }), ev({ id: 'p', at: 2, kind: 'pack', pack: 'silver', paid: 'dust', cards: ['tomi-seed'] })));
+    expect(col.dust).toBe(500 - 300);
+  });
+});
+
+describe('wish counter', () => {
+  it('skips a pet card the pack itself just produced', () => {
+    const col = { ...collection(initialPet()), wish: E.wishThreshold };
+    expect(wishPick(col, 'bronze', [])).toBe(PET_CARD.sora);
+    expect(wishPick(col, 'bronze', [PET_CARD.sora!])).toBe(PET_CARD.lumi);
+  });
+});
+
+describe('care replay', () => {
+  it('keeps events from a device whose clock runs ahead', () => {
+    const now = new Date('2026-11-10T10:00').getTime();
+    const ahead = now + 3 * 3_600_000;
+    const r = computeCare({ events: [{ at: ahead, kind: 'unlock', pet: 'tomi' }, { at: ahead, kind: 'feed', pet: 'tomi' }], focusDays: new Set(), now, difficulty: 'harsh' });
+    expect(r.pets.tomi).toBeDefined();
+    expect(r.pets.tomi.points).toBe(CARE.harsh.feedPoints);
+  });
+});

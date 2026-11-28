@@ -6,9 +6,10 @@
  * runs the other way: once fullness hits zero the pet loses points every hour
  * and can fall back to an earlier form.
  *
- * The whole thing is replayed from the event log plus the focus records, so it
- * is deterministic: every device computes the same numbers, and nothing has to
- * be stored or synced beyond the events themselves.
+ * The whole thing is replayed from the event log plus the focus records, so
+ * nothing has to be stored or synced beyond the events themselves. Days and the
+ * sleep window are read in local time, so devices in the same timezone agree;
+ * across timezones the numbers drift by the offset.
  */
 import { addDays, dayKey } from '../dates';
 import type { DayKey } from '../types';
@@ -76,7 +77,8 @@ function applyLevel(c: PetCare, r: CareRules) {
 export function computeCare(inp: CareInput): CareResult {
   const r = CARE[inp.difficulty ?? 'harsh'];
   const now = inp.now ?? Date.now();
-  const events = [...inp.events].filter((e) => e.at <= now).sort((a, b) => a.at - b.at);
+  // A device whose clock runs ahead must not have its feeds disappear here.
+  const events = inp.events.map((e) => (e.at > now ? { ...e, at: now } : e)).sort((a, b) => a.at - b.at);
   const pets: Record<string, PetCare> = {};
   const starvingHoursByDay: Record<DayKey, number> = {};
   const feedTimes: Record<string, number[]> = {};

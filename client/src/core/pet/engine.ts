@@ -134,6 +134,7 @@ export interface Collection {
   milestonesClaimed: number[];
 }
 
+/** Packs that can also be paid for with star dust, and what they cost. */
 export const DUST_FOR_PACK: Partial<Record<PackKind, number>> = { bronze: 100, silver: 300 };
 
 export function collection(state: PetState): Collection {
@@ -180,7 +181,7 @@ export function collection(state: PetState): Collection {
         col.packsOpened++;
         if (e.paid === 'coins') col.coinsSpent += p.price;
         if (e.paid === 'ticket') col.ticketsUsed++;
-        if (e.paid === 'dust') col.dust -= DUST_FOR_PACK[e.pack] ?? 0;
+        if (e.paid === 'dust') col.dust = Math.max(0, col.dust - (DUST_FOR_PACK[e.pack] ?? 0));
         const weight = e.pack === 'gold' ? 2 : 1;
         col.sinceEpic += weight;
         col.sinceLegendary += weight;
@@ -192,22 +193,29 @@ export function collection(state: PetState): Collection {
         }
         col.wish += p.wish;
         if (e.wishPick) {
-          col.wish -= E.wishThreshold;
+          col.wish = Math.max(0, col.wish - E.wishThreshold);
           add(e.wishPick);
         }
         break;
       }
       case 'craft':
-        col.dust -= e.dust;
+        col.dust = Math.max(0, col.dust - e.dust);
         add(e.card);
         break;
       case 'grant':
         col.dust += e.dust;
         break;
-      case 'fuse':
-        for (const [id, n] of Object.entries(e.spent)) col.cards[id] = Math.max(1, (col.cards[id] ?? 1) - n);
-        add(e.got);
+      case 'fuse': {
+        // Two devices can fuse the same duplicates while offline. Replaying the
+        // second one must not hand out a free card, so it only pays out when
+        // every duplicate it names is still there.
+        const covered = Object.entries(e.spent).every(([id, n]) => (col.cards[id] ?? 0) - n >= 1);
+        if (covered) {
+          for (const [id, n] of Object.entries(e.spent)) col.cards[id] = (col.cards[id] ?? 0) - n;
+          add(e.got);
+        }
         break;
+      }
       case 'feed':
         break;
       case 'feeder':
@@ -306,10 +314,14 @@ export function pickOfRarity(col: Collection, rarity: Rarity, rand: Rng): string
   return pickCard(rand, rarity, col.cards).id;
 }
 
-/** The pet card the wish counter should grant, if it is full. */
-export function wishPick(col: Collection, afterPack: PackKind): string | null {
+/**
+ * The pet card the wish counter should grant, if it is full. Cards the pack
+ * itself just produced don't count: 150 packs of patience must not be spent on
+ * a card the player got anyway.
+ */
+export function wishPick(col: Collection, afterPack: PackKind, pulled: string[] = []): string | null {
   if (col.wish + E.packs[afterPack].wish < E.wishThreshold) return null;
-  const missing = CARDS.filter((c) => c.isPet && !col.cards[c.id]);
+  const missing = CARDS.filter((c) => c.isPet && !col.cards[c.id] && !pulled.includes(c.id));
   if (!missing.length) return null;
   return missing.sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity))[0].id;
 }

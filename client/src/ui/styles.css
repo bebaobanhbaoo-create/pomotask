@@ -794,10 +794,16 @@ select:focus {
 }
 
 /* ---------- popovers, menus, modals ---------- */
+/*
+ * Layers, from the page up: phone drawer 54–55, task detail 48, drag ghost 90,
+ * then everything that must cover the lot — modals, the popovers inside them,
+ * and the toast on top. The phone's own chrome is fixed-positioned too, so a
+ * modal has to sit well above it or it hides behind the project list.
+ */
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 120;
 }
 .overlay.dim {
   background: rgba(0, 0, 0, 0.35);
@@ -807,7 +813,7 @@ select:focus {
 }
 .popover {
   position: fixed;
-  z-index: 60;
+  z-index: 130;
   background: var(--panel);
   border-radius: 10px;
   box-shadow: var(--shadow-lg);
@@ -1063,7 +1069,7 @@ textarea.input {
   padding: 8px 16px;
   border-radius: 18px;
   font-size: 13px;
-  z-index: 100;
+  z-index: 160;
 }
 
 /* ---------- calendar ---------- */
@@ -1721,7 +1727,7 @@ textarea.input {
 .screen {
   position: fixed;
   inset: 0;
-  z-index: 45;
+  z-index: 120;
   background: var(--bg);
   display: flex;
   flex-direction: column;
@@ -3326,4 +3332,33 @@ kbd {
 .import-preview .err li {
   font-size: 12px;
   word-break: break-word;
+}
+
+/* ---------- Vùng chạm rộng hơn trên điện thoại ---------- */
+@media (hover: none) and (pointer: coarse) {
+  /* The drawn control stays small; the area a thumb can hit does not. */
+  .task-row .check,
+  .sub-row .check {
+    position: relative;
+  }
+  .task-row .check::after,
+  .sub-row .check::after,
+  .task-row .play::after,
+  .add-tools .est button::after,
+  .add-tools .count::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 42px;
+    height: 42px;
+    transform: translate(-50%, -50%);
+  }
+  .add-tools .est button,
+  .add-tools .count {
+    position: relative;
+  }
+  .task-row .play {
+    position: relative;
+  }
 }

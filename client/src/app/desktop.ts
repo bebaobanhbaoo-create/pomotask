@@ -78,7 +78,14 @@ export function initDesktop() {
       const ids = (chosen.length ? chosen : [col.activePet]) as PetId[];
       const next = {
         ...state,
-        pets: ids.map((id) => ({ id, stage: care.pets[id]?.level ?? 0, skin: !!col.skinOn[id], hungry: (care.pets[id]?.hunger ?? 100) < 25, lead: id === col.activePet })),
+        // The active pet carries the clock; if it is not on the stage, the first one does.
+        pets: ids.map((id, i) => ({
+          id,
+          stage: care.pets[id]?.level ?? 0,
+          skin: !!col.skinOn[id],
+          hungry: (care.pets[id]?.hunger ?? 100) < 25,
+          lead: id === col.activePet || (i === 0 && !ids.includes(col.activePet)),
+        })),
         bg: settings().taskbarStageBg,
       };
       const psig = JSON.stringify(next);

@@ -243,7 +243,7 @@ function CardDetail({ card, onClose }: { card: CardDef; onClose: () => void }) {
         {card.isSkin && <p className="small">{t('skin_card_hint', PET_BY_ID[card.pet].name)}</p>}
         <div className="row-btns">
           {!count && (
-            <button className="btn primary" disabled={col.dust < cost} onClick={() => void craft(card.id).then((e) => toast(e ? t('not_enough_dust') : t('crafted', card.name)))}>
+            <button className="btn primary" disabled={col.dust < cost} onClick={() => void craft(card.id).then((e) => toast(e === 'dust' ? t('not_enough_dust') : e ? t('card_missing') : t('crafted', card.name)))}>
               <Wand2 size={15} /> {t('craft_for', cost)}
             </button>
           )}
@@ -334,7 +334,8 @@ function ShopTab() {
 function PackReveal() {
   const opening = usePet((s) => s.opening)!;
   const [flipped, setFlipped] = useState<number[]>([]);
-  const all = [...opening.cards, ...(opening.wishPick ? [opening.wishPick] : [])];
+  // A pack synced from another version could name a card this build does not have.
+  const all = [...opening.cards, ...(opening.wishPick ? [opening.wishPick] : [])].filter((id) => CARD_BY_ID[id]);
   useEffect(() => setFlipped([]), [opening]);
   const allOpen = flipped.length >= all.length;
   const best = all.reduce((a, id) => Math.max(a, RARITIES.indexOf(CARD_BY_ID[id].rarity)), 0);

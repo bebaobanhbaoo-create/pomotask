@@ -79,6 +79,11 @@ function useWander(pets: StagePet[], busy: boolean, leadId: PetId | undefined, s
   const [, tick] = useState(0);
   const walkers = useRef(new Map<PetId, Walker>());
   const n = pets.length;
+  // The timer pushes a fresh state every second; keep the stage's own loop out
+  // of that, or the pets stutter each time it arrives.
+  const ids = pets.map((p) => p.id).join(',');
+  const order = useRef<PetId[]>([]);
+  order.current = pets.map((p) => p.id);
 
   useEffect(() => {
     const m = walkers.current;
@@ -95,9 +100,9 @@ function useWander(pets: StagePet[], busy: boolean, leadId: PetId | undefined, s
     const margin = Math.min(0.08, lane * 0.26);
     const t = setInterval(() => {
       const m = walkers.current;
-      const order = pets.map((p) => p.id);
+      const list = order.current;
       for (const [id, w] of m) {
-        const i = Math.max(0, order.indexOf(id));
+        const i = Math.max(0, list.indexOf(id));
         const lo = startX + i * lane + margin;
         const hi = startX + (i + 1) * lane - margin;
         w.left -= STEP;
@@ -130,9 +135,9 @@ function useWander(pets: StagePet[], busy: boolean, leadId: PetId | undefined, s
         }
       }
       // Neighbours that both reached the fence between their lanes say hello.
-      for (let i = 0; i + 1 < order.length; i++) {
-        const a = m.get(order[i]);
-        const b = m.get(order[i + 1]);
+      for (let i = 0; i + 1 < list.length; i++) {
+        const a = m.get(list[i]);
+        const b = m.get(list[i + 1]);
         if (!a || !b || a.greet > 0 || b.greet > 0) continue;
         const fence = startX + (i + 1) * lane;
         if (fence - a.x < lane * 0.34 && b.x - fence < lane * 0.34 && Math.random() < 0.22) {
@@ -147,7 +152,7 @@ function useWander(pets: StagePet[], busy: boolean, leadId: PetId | undefined, s
       tick((v) => v + 1);
     }, 110);
     return () => clearInterval(t);
-  }, [busy, leadId, n, pets, startX]);
+  }, [busy, leadId, n, ids, startX]);
 
   return walkers.current;
 }

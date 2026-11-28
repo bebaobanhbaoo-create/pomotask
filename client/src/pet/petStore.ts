@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { CARE, ECONOMY as E, PACK_LABEL, PET_CARD, type Difficulty, type PackKind, type PetId } from '@/core/pet/config';
 import { coinsAfterStarving, computeCare, foodAvailable, type CareResult } from '@/core/pet/care';
 import {
+  DUST_FOR_PACK,
   careEvents,
   collection,
   craftCost,
@@ -49,7 +50,7 @@ const derive = (state: PetState): Pick<Store, 'col' | 'purse' | 'care' | 'food'>
   const difficulty: Difficulty = st.petDifficulty ?? 'harsh';
   const pomos = Object.values(s.pomodoros).filter((p) => !p.deleted && !p.manual);
   const e = earnings({ pomodoros: Object.values(s.pomodoros), tasks: Object.values(s.tasks), dailyGoalHours: st.dailyGoalHours });
-  const startedAt = pomos.length ? Math.min(...pomos.map((p) => p.start)) : Date.now();
+  const startedAt = petStart(pomos);
   const shown = (st.taskbarPets ?? []).filter((id): id is PetId => col.pets.includes(id as PetId));
   const care = computeCare({ events: careEvents(state, col, startedAt), focusDays: e.focusDays, firstDay: e.firstDay ?? undefined, difficulty, shown });
   const coins = coinsAfterStarving(e.coinsByDay, care.starvingHoursByDay, difficulty);
@@ -78,6 +79,22 @@ async function append(e: PetEvent) {
   const cur = usePet.getState().state;
   if (cur.events.some((x) => x.id === e.id)) return;
   await save({ events: [...cur.events, e] });
+}
+
+/**
+ * When the pet story begins: the first focus session ever recorded, kept in
+ * memory so it cannot drift while the app is open (a reduce, not a spread —
+ * Math.min(...xs) throws on very long histories).
+ */
+let started: number | null = null;
+function petStart(pomos: { start: number }[]): number {
+  const earliest = pomos.reduce((a, p) => (p.start < a ? p.start : a), Infinity);
+  if (earliest !== Infinity) {
+    started = started === null ? earliest : Math.min(started, earliest);
+    return started;
+  }
+  started ??= Date.now();
+  return started;
 }
 
 /**
@@ -112,7 +129,7 @@ export function refreshPet() {
 
 // ---------------------------------------------------------------- actions
 
-export type BuyError = 'coins' | 'tickets' | 'dust' | null;
+export type BuyError = 'coins' | 'tickets' | 'dust' | 'owned' | null;
 
 /** Open a pack. `paid` 'ticket' uses a free daily-goal ticket. */
 export async function openPack(pack: PackKind, paid: 'coins' | 'ticket' | 'dust' = 'coins'): Promise<BuyError> {
@@ -120,11 +137,12 @@ export async function openPack(pack: PackKind, paid: 'coins' | 'ticket' | 'dust'
   if (paid === 'coins' && purse.coins < E.packs[pack].price) return 'coins';
   if (paid === 'ticket' && purse.tickets < 1) return 'tickets';
   if (paid === 'dust') {
-    const cost = pack === 'silver' ? 300 : 100;
+    const cost = DUST_FOR_PACK[pack];
+    if (cost === undefined) return 'dust';
     if (col.dust < cost) return 'dust';
   }
   const cards = rollPack(pack, col, seededRng((Date.now() ^ Math.floor(Math.random() * 2 ** 31)) >>> 0));
-  const pick = wishPick(col, pack) ?? undefined;
+  const pick = wishPick(col, pack, cards) ?? undefined;
   const ev: PetEvent = { id: `pk-${uuid()}`, at: Date.now(), kind: 'pack', pack, paid, cards, ...(pick ? { wishPick: pick } : {}) };
   usePet.setState({ opening: { pack, cards, wishPick: pick } });
   await append(ev);
@@ -151,7 +169,7 @@ async function grantMilestones() {
 export async function craft(cardId: string): Promise<BuyError> {
   const { col } = usePet.getState();
   const cost = craftCost(cardId);
-  if (col.cards[cardId]) return null;
+  if (col.cards[cardId]) return 'owned';
   if (col.dust < cost) return 'dust';
   await append({ id: `cr-${cardId}-${uuid().slice(0, 8)}`, at: Date.now(), kind: 'craft', card: cardId, dust: cost });
   return null;

@@ -203,3 +203,39 @@ test('pets: open a pack and collect a card into the album', async ({ page }) => 
   await expect(page.locator('.card-tile:not(.missing)')).toHaveCount(3);
   await expect(page.locator('.album-head .chips button').first()).toContainText('3/50');
 });
+
+test('iPhone: screens opened from the project list sit above it, not behind', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'vi-VN' });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await expect(page.locator('.phone-home .nav-item', { hasText: 'Hôm nay' })).toBeVisible();
+
+  /** What the user's finger would actually reach in the middle of the screen. */
+  const topmost = () =>
+    page.evaluate(() => {
+      const el = document.elementFromPoint(Math.round(innerWidth / 2), Math.round(innerHeight / 2));
+      return { inScreen: !!el?.closest('.modal, .screen'), text: (el?.textContent ?? '').slice(0, 30) };
+    });
+
+  await page.getByRole('button', { name: 'Báo cáo' }).click();
+  await expect(page.locator('.screen')).toBeVisible();
+  expect((await topmost()).inScreen).toBe(true);
+  await page.locator('.screen .close').click();
+
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await expect(page.locator('.modal')).toBeVisible();
+  expect((await topmost()).inScreen).toBe(true);
+  await page.getByRole('button', { name: 'close' }).click();
+
+  await page.locator('.header').getByRole('button', { name: 'Thêm' }).click();
+  await page.locator('.popover.sheet').getByText('Thú ảo', { exact: true }).click();
+  await expect(page.locator('.pet-screen')).toBeVisible();
+  expect((await topmost()).inScreen).toBe(true);
+  // Everything on the pet screen has to fit the phone's width.
+  const wide = await page.evaluate(() => {
+    const vw = innerWidth;
+    return [...document.querySelectorAll('.pet-screen *')].filter((e) => e.getBoundingClientRect().right > vw + 1.5).map((e) => (e.textContent ?? '').slice(0, 20));
+  });
+  expect(wide).toEqual([]);
+  await ctx.close();
+});
