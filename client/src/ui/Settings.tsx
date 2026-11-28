@@ -142,14 +142,16 @@ function General() {
           </Row>
           <p className="small muted">{t('close_to_tray')}</p>
           <QuickAddHint />
+          {st.featurePet && (
+            <Row label={t('taskbar_pet')} hint={t('taskbar_pet_hint')}>
+              <Switch on={st.taskbarPet} onChange={(v) => void updateSettings({ taskbarPet: v })} label={t('taskbar_pet')} />
+            </Row>
+          )}
+          {st.featurePet && st.taskbarPet && <StageSettings />}
         </>
       )}
       {!window.matchMedia('(hover: none)').matches && (
         <>
-          <Row label={t('taskbar_pet')} hint={t('taskbar_pet_hint')}>
-            <Switch on={st.taskbarPet} onChange={(v) => void updateSettings({ taskbarPet: v })} label={t('taskbar_pet')} />
-          </Row>
-          {st.taskbarPet && <StageSettings />}
           <div className="set-title">{t('shortcuts')}</div>
           <p className="small muted">{t('shortcuts_list')}</p>
         </>
