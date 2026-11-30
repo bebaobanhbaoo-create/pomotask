@@ -1,14 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, Crown, Info, Palette, SlidersHorizontal, Timer, User, List, Play, FileJson, Trash2 } from 'lucide-react';
+import { Check, Crown, Info, Palette, SlidersHorizontal, Timer, User, List, Play, FileJson, Trash2, Upload } from 'lucide-react';
 import { DataSettings } from './DataExchange';
 import { TrashPanel } from './Trash';
+import { useUploads } from './uploads';
+import { mediaId, mediaRef } from '@/data/media';
 import { useData, useSettings, updateSettings } from '@/data/store';
 import { updateProject } from '@/data/actions';
 import { closeModal, toast, useUI, type SettingsTab } from '@/app/ui';
 import { disablePush, enablePush, usePush } from '@/platform/webpush';
 import { useAuth } from '@/data/api';
 import { errText } from './Account';
-import { ALARM_IDS, NOISES, playAlarm, previewNoise } from '@/audio/sounds';
+import { ALARM_IDS, playSound } from '@/audio/sounds';
 import { refreshIdle } from '@/timer/timerStore';
 import { ALL_SMART_LISTS } from '@/core/lists';
 import type { SmartListId } from '@/core/types';
@@ -19,7 +21,7 @@ import { Modal, Segmented, Switch } from './common';
 import { AccountPanel } from './Account';
 import { Connectors } from './Connectors';
 import { SMART_META } from './Sidebar';
-import { BACKGROUNDS, NoiseIcon, noiseName } from './TimerScreen';
+import { BACKGROUNDS } from './TimerScreen';
 import { projectName } from './dialogs';
 import { isDesktop, quickAddShortcut } from '@/platform/bridge';
 
@@ -272,32 +274,7 @@ function TimerSettings() {
       <Row label={t('auto_start_break')}><Switch on={st.autoStartBreak} onChange={(v) => set({ autoStartBreak: v })} label={t('auto_start_break')} /></Row>
       <Row label={t('disable_break')}><Switch on={st.disableBreak} onChange={(v) => set({ disableBreak: v })} label={t('disable_break')} /></Row>
 
-      <div className="set-title">{t('alarm_sound')}</div>
-      <Row label={t('volume')}>
-        <input type="range" min={0} max={1} step={0.05} value={st.alarmVolume} onChange={(e) => void updateSettings({ alarmVolume: Number(e.target.value) })} onMouseUp={() => playAlarm(st.workAlarm, st.alarmVolume)} />
-      </Row>
-      {(['workAlarm', 'breakAlarm'] as const).map((k) => (
-        <Row key={k} label={t(k === 'workAlarm' ? 'focus_alarm' : 'break_alarm')}>
-          <button className="icon-btn" onClick={() => playAlarm(st[k], st.alarmVolume)} aria-label="preview"><Play size={14} /></button>
-          <select className="select" value={st[k]} onChange={(e) => { void updateSettings({ [k]: e.target.value }); playAlarm(e.target.value, st.alarmVolume); }}>
-            {ALARM_IDS.map((a) => (
-              <option key={a} value={a}>{alarmName(a)}</option>
-            ))}
-          </select>
-        </Row>
-      ))}
-
-      <div className="set-title">{t('white_noise')}</div>
-      <Row label={t('volume')}>
-        <input type="range" min={0} max={1} step={0.05} value={st.whiteNoiseVolume} onChange={(e) => void updateSettings({ whiteNoiseVolume: Number(e.target.value) }).then(refreshIdle)} />
-      </Row>
-      <div className="noise-grid">
-        {NOISES.map((n) => (
-          <button key={n} className={st.whiteNoise === n ? 'on' : ''} onClick={() => { void updateSettings({ whiteNoise: n }); previewNoise(n, st.whiteNoiseVolume, () => void refreshIdle()); }}>
-            <NoiseIcon id={n} /> {noiseName(n)}
-          </button>
-        ))}
-      </div>
+      <AlarmSettings />
     </div>
   );
 }
@@ -367,5 +344,60 @@ function About() {
       </div>
       <Row label={t('version')}><span className="muted">{APP_VERSION}</span></Row>
     </div>
+  );
+}
+
+/**
+ * Alarms: the built-in ones, plus any sound file the user has added on this
+ * device. Uploads stay here rather than syncing — see data/media.ts — so a
+ * sound chosen on the desktop falls back to a built-in on the phone.
+ */
+function AlarmSettings() {
+  const st = useSettings();
+  const { items, error, upload, drop } = useUploads('sound');
+  const label = (id: string) => (mediaId(id) ? items.find((m) => m.id === mediaId(id))?.name ?? t('sound_missing') : alarmName(id));
+  return (
+    <>
+      <div className="set-title">{t('alarm_sound')}</div>
+      <Row label={t('volume')}>
+        <input type="range" min={0} max={1} step={0.05} value={st.alarmVolume} onChange={(e) => void updateSettings({ alarmVolume: Number(e.target.value) })} onMouseUp={() => playSound(st.workAlarm, st.alarmVolume)} />
+      </Row>
+      {(['workAlarm', 'breakAlarm'] as const).map((k) => (
+        <Row key={k} label={t(k === 'workAlarm' ? 'focus_alarm' : 'break_alarm')}>
+          <button className="icon-btn" onClick={() => playSound(st[k], st.alarmVolume)} aria-label={t('preview')}><Play size={14} /></button>
+          <select className="select" value={st[k]} onChange={(e) => { void updateSettings({ [k]: e.target.value }); playSound(e.target.value, st.alarmVolume); }}>
+            {ALARM_IDS.map((a) => (
+              <option key={a} value={a}>{alarmName(a)}</option>
+            ))}
+            {items.length > 0 && (
+              <optgroup label={t('sound_yours')}>
+                {items.map((m) => (
+                  <option key={m.id} value={mediaRef(m.id)}>{m.name}</option>
+                ))}
+              </optgroup>
+            )}
+            {mediaId(st[k]) && !items.some((m) => mediaRef(m.id) === st[k]) && <option value={st[k]}>{label(st[k])}</option>}
+          </select>
+        </Row>
+      ))}
+      <Row label={t('sound_upload')} hint={t('sound_upload_hint')}>
+        <label className="btn file-btn">
+          <Upload size={15} /> {t('sound_choose')}
+          <input type="file" accept="audio/*" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+      </Row>
+      {error && <p className="small danger-text">{t(error === 'size' ? 'upload_too_big' : 'upload_wrong_type')}</p>}
+      {items.length > 0 && (
+        <div className="upload-list">
+          {items.map((m) => (
+            <div className="upload-row" key={m.id}>
+              <button className="icon-btn" onClick={() => playSound(mediaRef(m.id), st.alarmVolume)} aria-label={t('preview')}><Play size={14} /></button>
+              <span className="nm">{m.name}<small className="muted">{Math.round(m.size / 1024)} KB</small></span>
+              <button className="icon-btn" onClick={() => void drop(m.id)} aria-label={t('delete')} title={t('delete')}><Trash2 size={15} /></button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

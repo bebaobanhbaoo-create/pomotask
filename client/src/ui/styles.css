@@ -1938,27 +1938,6 @@ textarea.input {
   font-weight: 600;
   margin: 22px 0 6px;
 }
-.noise-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-  gap: 8px;
-  margin-top: 8px;
-}
-.noise-grid button {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  height: 40px;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.noise-grid button.on {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-soft);
-}
 input[type='range'] {
   accent-color: var(--accent);
   width: 170px;
@@ -2261,25 +2240,6 @@ input[type='range'] {
     bottom: calc(55px + var(--safe-bottom));
   }
 }
-
-/* =====================================================================
-   Polish layer: motion, interaction states and micro-details.
-   Same colors and layout as above; this only refines how things feel.
-   ===================================================================== */
-
-.nav-item,
-.task-row,
-.icon-btn,
-.btn,
-.chip-btn,
-.menu-item,
-.detail-row,
-.segmented button,
-.tag-pill,
-.toggle-completed button,
-.noise-grid button {
-  transition: background-color 0.15s var(--ease), color 0.15s var(--ease), box-shadow 0.2s var(--ease), border-color 0.15s var(--ease), transform 0.15s var(--ease);
-}
 :focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
   outline-offset: 2px;
@@ -2527,9 +2487,6 @@ input[type='range'] {
 }
 .timer-task {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
-}
-.noise-grid button svg {
-  flex: none;
 }
 
 /* Header sync indicator */
@@ -2809,45 +2766,6 @@ input[type='range'] {
 .sub-row.done .sub-name {
   text-decoration: line-through;
   color: var(--text-3);
-}
-
-/* White noise as a radio list (phone, original app). */
-.noise-list {
-  display: flex;
-  flex-direction: column;
-}
-.noise-list button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 0 6px;
-  border-bottom: 1px solid var(--border);
-  font-size: 16px;
-  text-align: left;
-}
-.noise-list .grow {
-  flex: 1;
-}
-.noise-list .radio {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 1.5px solid var(--text-3);
-  position: relative;
-}
-.noise-list button.on .radio {
-  border-color: var(--accent);
-}
-.noise-list button.on .radio::after {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.noise-grid .grow {
-  flex: none;
 }
 
 /* Strict mode dialog. */
@@ -3393,4 +3311,72 @@ kbd {
 .switch.off-limits {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* ---------- Uploads and the colour well ---------- */
+.colors .pick-color {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--border);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.colors .pick-color input,
+.bg-add input,
+.file-btn input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.bg-swatches .bg-add {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--text-2);
+  cursor: pointer;
+  min-height: 46px;
+}
+.file-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.upload-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 2px;
+}
+.upload-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.upload-row:hover {
+  background: var(--hover);
+}
+.upload-row .nm {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.upload-row .nm > small {
+  font-size: 12px;
+}
+.danger-text {
+  color: var(--pri-high);
 }

@@ -31,6 +31,8 @@ export interface Folder extends SyncMeta {
   collapsed: boolean;
   /** Folders nest: null is top level. */
   parentId?: ID | null;
+  /** Shown on the folder icon in the sidebar. */
+  color: string;
 }
 
 export interface Project extends SyncMeta {
@@ -125,12 +127,13 @@ export interface Settings extends SyncMeta {
   workAlarm: string;
   breakAlarm: string;
   alarmVolume: number;
-  whiteNoise: string;
-  whiteNoiseVolume: number;
   timerMode: TimerMode;
   darkMode: DarkMode;
   theme: string;
+  /** A built-in gradient, or "custom:<id>" for an uploaded picture (device-local). */
   timerBackground: string;
+  /** Colours the user added to the palette themselves, as #rrggbb. */
+  customColors: string[];
   playCompleteSound: boolean;
   newTaskOnTop: boolean;
   featureRanking: boolean;

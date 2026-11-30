@@ -112,6 +112,25 @@ export function stop(s: TimerState): TimerState {
   return { ...initialTimer(), cycleCount: s.cycleCount, taskId: s.taskId, subtaskId: s.subtaskId, length: s.length, mode: s.mode };
 }
 
+/** Work already done when a session ends early, if there is enough to keep. */
+function partialRecord(s: TimerState, now: number): FocusRecord | null {
+  if (s.phase !== 'work') return null;
+  const dur = Math.floor(elapsed(s, now));
+  if (dur < 60) return null;
+  // Recorded as a stopwatch session: the time was really spent, but the
+  // pomodoro was not finished, so it must not be counted as one.
+  return { taskId: s.taskId, subtaskId: s.subtaskId, start: s.phaseStartedAt ?? now - dur * 1000, end: now, duration: dur, kind: 'stopwatch' };
+}
+
+/**
+ * Stop a running session. The pomodoro is not credited — it did not run its
+ * course — but the minutes already spent are real work and are kept, so
+ * stopping twenty minutes in costs the pomodoro, not the twenty minutes.
+ */
+export function stopAndRecord(s: TimerState, now: number): { state: TimerState; record: FocusRecord | null } {
+  return { state: stop(s), record: partialRecord(s, now) };
+}
+
 export function setTask(s: TimerState, taskId: ID | null, subtaskId: ID | null = null): TimerState {
   return { ...s, taskId, subtaskId };
 }
@@ -147,10 +166,7 @@ export function skipBreak(s: TimerState, cfg: TimerSettings): TimerState {
 /** Stopwatch "Done": record whatever was focused. */
 export function finishStopwatch(s: TimerState, cfg: TimerSettings, now: number): { state: TimerState; record: FocusRecord | null } {
   if (s.phase !== 'work') return { state: s, record: null };
-  const dur = Math.floor(elapsed(s, now));
-  const record: FocusRecord | null =
-    dur >= 60 ? { taskId: s.taskId, subtaskId: s.subtaskId, start: s.phaseStartedAt ?? now - dur * 1000, end: now, duration: dur, kind: 'stopwatch' } : null;
-  return { state: toIdle(s, cfg), record };
+  return { state: toIdle(s, cfg), record: partialRecord(s, now) };
 }
 
 /**

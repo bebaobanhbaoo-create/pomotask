@@ -443,7 +443,7 @@ const structureTools: ToolDef[] = [
           })),
         folders: folders
           .sort((x, y) => x.order - y.order)
-          .map((f) => ({ id: f.id, name: f.name, parent: folders.find((p) => p.id === f.parentId)?.name ?? null, path: folderPath(t, f) })),
+          .map((f) => ({ id: f.id, name: f.name, color: f.color, parent: folders.find((p) => p.id === f.parentId)?.name ?? null, path: folderPath(t, f) })),
         tags: live(t.tags).map((x) => ({ id: x.id, name: x.name, color: x.color, tasks: open.filter((o) => o.tagIds.includes(x.id)).length })),
       };
     },
@@ -477,7 +477,7 @@ const structureTools: ToolDef[] = [
         if (!name || name === 'none') return { id: null };
         const found = findFolder(t, name);
         if (found) return { id: found.id };
-        const f: Folder = { ...meta(), name, order: Math.max(0, ...live(t.folders).map((x) => x.order)) + 1, collapsed: false };
+        const f: Folder = { ...meta(), name, order: Math.max(0, ...live(t.folders).map((x) => x.order)) + 1, collapsed: false, color: pickColour(undefined, live(t.folders).length) };
         return { id: f.id, created: f };
       };
 
@@ -531,13 +531,14 @@ const structureTools: ToolDef[] = [
     name: 'manage_folder',
     title: 'Quản lý thư mục',
     description:
-      'Create, rename, move or delete a folder. A folder can sit inside another one. Deleting takes everything inside with it — nested folders, their projects and those projects’ tasks — all to the trash, where one restore brings the branch back.',
+      'Create, rename, recolour, move or delete a folder. A folder can sit inside another one. Deleting takes everything inside with it — nested folders, their projects and those projects’ tasks — all to the trash, where one restore brings the branch back.',
     inputSchema: obj(
       {
-        action: enumOf(['create', 'rename', 'move', 'delete'], 'What to do'),
+        action: enumOf(['create', 'rename', 'recolor', 'move', 'delete'], 'What to do'),
         name: str('Folder name'),
         newName: str('New name, for "rename"'),
         parent: str('Name of the folder it goes inside, for "create" and "move". Empty string moves it to the top level.'),
+        color: str('Hex colour like #3d9df3, for "create" and "recolor"'),
       },
       ['action', 'name'],
     ),
@@ -563,7 +564,14 @@ const structureTools: ToolDef[] = [
         const parent = parentOf();
         if ('error' in parent) return fail(parent.error);
         const siblings = live(t.folders).filter((x) => (x.parentId ?? null) === parent.id);
-        const f: Folder = { ...meta(), name, order: Math.max(0, ...siblings.map((x) => x.order)) + 1, collapsed: false, parentId: parent.id };
+        const f: Folder = {
+          ...meta(),
+          name,
+          order: Math.max(0, ...siblings.map((x) => x.order)) + 1,
+          collapsed: false,
+          parentId: parent.id,
+          color: pickColour(a.color, live(t.folders).length),
+        };
         await writeAll(env, uid, { folders: [f] });
         return { ok: true, id: f.id, name, parent: parent.id ? live(t.folders).find((x) => x.id === parent.id)?.name ?? null : null };
       }
@@ -575,6 +583,12 @@ const structureTools: ToolDef[] = [
         if (!newName) return fail('newName is required');
         await writeAll(env, uid, { folders: [stamp({ ...found, name: newName })] });
         return { ok: true, name: newName };
+      }
+
+      if (action === 'recolor') {
+        const recoloured = stamp({ ...found, color: pickColour(a.color, live(t.folders).length) });
+        await writeAll(env, uid, { folders: [recoloured] });
+        return { ok: true, name: found.name, color: recoloured.color };
       }
 
       if (action === 'move') {

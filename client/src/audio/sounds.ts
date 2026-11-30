@@ -1,8 +1,11 @@
 /**
- * All sounds are synthesized with the Web Audio API – no audio assets ship
- * with the app. Alarms are short note sequences; white noises are generated
- * noise buffers shaped with filters/LFOs and procedural events (ticks, drops).
+ * The built-in alarms are synthesized with the Web Audio API, so no audio
+ * assets ship with the app: each one is a short sequence of notes. An alarm
+ * the user uploaded is played back as a file instead — see data/media.ts for
+ * why those stay on the device.
  */
+
+import { mediaId, mediaURL } from '@/data/media';
 
 let ctx: AudioContext | null = null;
 function ac(): AudioContext {
@@ -84,228 +87,47 @@ export function playComplete(volume = 0.6) {
   });
 }
 
-// ---------------- white noise ----------------
+// ---------------- alarms the user uploaded ----------------
 
-export const NOISES = ['none', 'ticking', 'fastTicking', 'metronome', 'rain', 'stream', 'ocean', 'wind', 'crickets', 'fire', 'cafe', 'white', 'pink', 'brown'] as const;
-export type NoiseId = (typeof NOISES)[number];
+/** One <audio> per upload, reused so a file is not re-read on every alarm. */
+const players = new Map<string, HTMLAudioElement>();
 
-function noiseBuffer(c: AudioContext, kind: 'white' | 'pink' | 'brown', seconds = 4): AudioBuffer {
-  const len = c.sampleRate * seconds;
-  const buf = c.createBuffer(1, len, c.sampleRate);
-  const d = buf.getChannelData(0);
-  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
-  for (let i = 0; i < len; i++) {
-    const w = Math.random() * 2 - 1;
-    if (kind === 'white') d[i] = w * 0.5;
-    else if (kind === 'pink') {
-      b0 = 0.99886 * b0 + w * 0.0555179;
-      b1 = 0.99332 * b1 + w * 0.0750759;
-      b2 = 0.969 * b2 + w * 0.153852;
-      b3 = 0.8665 * b3 + w * 0.3104856;
-      b4 = 0.55 * b4 + w * 0.5329522;
-      b5 = -0.7616 * b5 - w * 0.016898;
-      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
-      b6 = w * 0.115926;
-    } else {
-      last = (last + 0.02 * w) / 1.02;
-      d[i] = last * 3.5;
-    }
+async function playUploaded(id: string, volume: number) {
+  let el = players.get(id);
+  if (!el) {
+    const url = await mediaURL(id);
+    if (!url) return false; // uploaded on another device
+    el = new Audio(url);
+    players.set(id, el);
   }
-  return buf;
-}
-
-interface Running {
-  stop: () => void;
-  gain: GainNode;
-}
-let running: Running | null = null;
-let runningId: string | null = null;
-
-function loopSource(c: AudioContext, buf: AudioBuffer) {
-  const s = c.createBufferSource();
-  s.buffer = buf;
-  s.loop = true;
-  return s;
-}
-
-function lfo(c: AudioContext, freq: number, depth: number, target: AudioParam) {
-  const o = c.createOscillator();
-  const g = c.createGain();
-  o.frequency.value = freq;
-  g.gain.value = depth;
-  o.connect(g).connect(target);
-  o.start();
-  return o;
-}
-
-function build(id: NoiseId, c: AudioContext, out: GainNode): () => void {
-  const stops: (() => void)[] = [];
-  const timers: ReturnType<typeof setInterval>[] = [];
-  const src = (kind: 'white' | 'pink' | 'brown') => {
-    const s = loopSource(c, noiseBuffer(c, kind));
-    s.start();
-    stops.push(() => s.stop());
-    return s;
-  };
-  const click = (freq: number, dur: number, gain: number, when = c.currentTime) => {
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.type = 'square';
-    o.frequency.value = freq;
-    g.gain.setValueAtTime(gain, when);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
-    o.connect(g).connect(out);
-    o.start(when);
-    o.stop(when + dur + 0.01);
-  };
-  const every = (ms: number, fn: () => void) => {
-    fn();
-    timers.push(setInterval(fn, ms));
-  };
-
-  switch (id) {
-    case 'white':
-    case 'pink':
-    case 'brown':
-      src(id).connect(out);
-      break;
-    case 'ticking':
-      every(1000, () => click(2500, 0.02, 0.5));
-      break;
-    case 'fastTicking':
-      every(500, () => click(3000, 0.015, 0.45));
-      break;
-    case 'metronome': {
-      let n = 0;
-      every(750, () => click(n++ % 4 === 0 ? 1600 : 1000, 0.05, 0.4));
-      break;
-    }
-    case 'rain': {
-      const f = c.createBiquadFilter();
-      f.type = 'highpass';
-      f.frequency.value = 900;
-      src('pink').connect(f).connect(out);
-      every(60, () => {
-        if (Math.random() < 0.5) click(3000 + Math.random() * 4000, 0.01, 0.05 * Math.random());
-      });
-      break;
-    }
-    case 'stream': {
-      const f = c.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 1200;
-      f.Q.value = 0.8;
-      const l = lfo(c, 0.3, 500, f.frequency);
-      stops.push(() => l.stop());
-      src('white').connect(f).connect(out);
-      break;
-    }
-    case 'ocean': {
-      const f = c.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = 700;
-      const g = c.createGain();
-      g.gain.value = 0.6;
-      const l = lfo(c, 0.09, 0.4, g.gain);
-      stops.push(() => l.stop());
-      src('pink').connect(f).connect(g).connect(out);
-      break;
-    }
-    case 'wind': {
-      const f = c.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 500;
-      f.Q.value = 1.5;
-      const l = lfo(c, 0.12, 300, f.frequency);
-      stops.push(() => l.stop());
-      src('brown').connect(f).connect(out);
-      break;
-    }
-    case 'crickets': {
-      const f = c.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = 400;
-      const g = c.createGain();
-      g.gain.value = 0.5;
-      src('brown').connect(f).connect(g).connect(out);
-      every(1300, () => {
-        const t = c.currentTime;
-        for (let i = 0; i < 3; i++) click(4200 + Math.random() * 300, 0.04, 0.06, t + i * 0.07);
-      });
-      break;
-    }
-    case 'fire': {
-      const f = c.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = 600;
-      src('brown').connect(f).connect(out);
-      every(120, () => {
-        if (Math.random() < 0.35) click(200 + Math.random() * 1500, 0.02 + Math.random() * 0.03, 0.15 * Math.random());
-      });
-      break;
-    }
-    case 'cafe': {
-      const f = c.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 450;
-      f.Q.value = 0.7;
-      const g = c.createGain();
-      g.gain.value = 0.8;
-      const l = lfo(c, 0.7, 0.25, g.gain);
-      stops.push(() => l.stop());
-      src('pink').connect(f).connect(g).connect(out);
-      every(2500, () => {
-        if (Math.random() < 0.4) click(2400 + Math.random() * 800, 0.12, 0.03); // cups
-      });
-      break;
-    }
-    case 'none':
-      break;
+  el.volume = Math.max(0, Math.min(1, volume));
+  el.currentTime = 0;
+  try {
+    await el.play();
+  } catch {
+    return false; // the browser wants a gesture first; the next alarm will work
   }
-  return () => {
-    timers.forEach(clearInterval);
-    stops.forEach((s) => {
-      try {
-        s();
-      } catch {
-        /* already stopped */
-      }
-    });
-  };
+  return true;
 }
 
-export function playNoise(id: string, volume: number) {
-  if (runningId === id && running) {
-    running.gain.gain.value = volume;
-    return;
-  }
-  stopNoise();
-  if (id === 'none' || !NOISES.includes(id as NoiseId)) return;
-  const c = ac();
-  const gain = c.createGain();
-  gain.gain.value = volume;
-  gain.connect(c.destination);
-  const stop = build(id as NoiseId, c, gain);
-  running = {
-    gain,
-    stop: () => {
-      stop();
-      gain.disconnect();
-    },
-  };
-  runningId = id;
+/** Forget a deleted upload, so a later one with the same id cannot be stale. */
+export function forgetSound(id: string) {
+  players.get(id)?.pause();
+  players.delete(id);
 }
 
-export function stopNoise() {
-  running?.stop();
-  running = null;
-  runningId = null;
+/**
+ * Play an alarm by id: a built-in name, or "custom:<id>" for an upload. An
+ * upload that is not on this device falls back to the default chime rather
+ * than letting a break end in silence.
+ */
+export function playSound(id: string, volume: number) {
+  const custom = mediaId(id);
+  if (!custom) return playAlarm(id, volume);
+  void playUploaded(custom, volume).then((ok) => {
+    if (!ok) playAlarm('bell', volume);
+  });
 }
 
-/** Preview a noise for a few seconds (settings screen). */
-let previewTimer: ReturnType<typeof setTimeout> | undefined;
-export function previewNoise(id: string, volume: number, restore: () => void) {
-  clearTimeout(previewTimer);
-  playNoise(id, volume);
-  previewTimer = setTimeout(restore, 4000);
-}
+/** Preview an alarm from the settings screen. */
+export const previewSound = playSound;

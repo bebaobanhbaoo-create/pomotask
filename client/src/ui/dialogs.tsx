@@ -1,22 +1,49 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { Modal, confirm } from './common';
 import { PROJECT_COLORS } from '@/data/defaults';
 import { createFolder, createProject, createTag, deleteFolder, deleteProject, deleteTag, updateFolder, updateProject, updateTag, wouldLoop } from '@/data/actions';
-import { useData } from '@/data/store';
+import { useData, useSettings, updateSettings } from '@/data/store';
 import { t } from '@/i18n';
 import type { Folder, ID, Project, Tag } from '@/core/types';
 import { TRASH_DAYS } from '@/core/trash';
 import { openList, toast, useUI } from '@/app/ui';
 
-function Colors({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+/**
+ * The ten built-in colours, whatever the user has added to the palette, and a
+ * well on the end to add another. A colour is kept the moment it is picked, so
+ * it is there for the next project, tag or folder too.
+ */
+export function Colors({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+  const custom = useSettings().customColors;
+  const swatches = [...PROJECT_COLORS, ...custom.filter((c) => !PROJECT_COLORS.includes(c))];
+  const add = async (hex: string) => {
+    const c = hex.toLowerCase();
+    onChange(c);
+    if (swatches.includes(c)) return;
+    await updateSettings({ customColors: [...custom.filter((x) => x !== c), c].slice(-20) });
+  };
+  const forget = async (c: string) => {
+    await updateSettings({ customColors: custom.filter((x) => x !== c) });
+  };
   return (
     <div className="colors">
-      {PROJECT_COLORS.map((c) => (
-        <button key={c} style={{ background: c }} onClick={() => onChange(c)} aria-label={c}>
+      {swatches.map((c) => (
+        <button
+          key={c}
+          style={{ background: c }}
+          onClick={() => onChange(c)}
+          aria-label={c}
+          title={custom.includes(c) ? t('color_forget') : c}
+          onContextMenu={custom.includes(c) ? (e) => { e.preventDefault(); void forget(c); } : undefined}
+        >
           {c === value && <Check size={14} />}
         </button>
       ))}
+      <label className="pick-color" title={t('color_add')} aria-label={t('color_add')}>
+        <Plus size={14} />
+        <input type="color" value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#3d9df3'} onChange={(e) => void add(e.target.value)} />
+      </label>
     </div>
   );
 }
@@ -143,12 +170,13 @@ export function FolderDialog({ folder, parentId, onClose }: { folder?: Folder; p
   const all = Object.values(useData((s) => s.folders)).filter((f) => !f.deleted);
   const [name, setName] = useState(folder?.name ?? '');
   const [parent, setParent] = useState<ID | null>(folder ? (folder.parentId ?? null) : (parentId ?? null));
+  const [color, setColor] = useState(folder?.color || PROJECT_COLORS[3]);
   // A folder cannot move inside itself or inside one of its own children.
   const choices = all.filter((f) => !folder || (f.id !== folder.id && !wouldLoop(folder.id, f.id)));
   const save = async () => {
     if (!name.trim()) return;
-    if (folder) await updateFolder(folder.id, { name: name.trim(), parentId: parent });
-    else await createFolder(name, parent);
+    if (folder) await updateFolder(folder.id, { name: name.trim(), parentId: parent, color });
+    else await createFolder(name, parent, color);
     onClose();
   };
   const del = async () => {
@@ -179,6 +207,10 @@ export function FolderDialog({ folder, parentId, onClose }: { folder?: Folder; p
           <span>{t('folder_name')}</span>
           <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
         </label>
+        <div className="field">
+          <span>{t('color')}</span>
+          <Colors value={color} onChange={setColor} />
+        </div>
         <label className="field">
           <span>{t('folder_parent')}</span>
           <select className="select" value={parent ?? ''} onChange={(e) => setParent(e.target.value || null)}>

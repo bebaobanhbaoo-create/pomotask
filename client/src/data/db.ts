@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { Folder, Pomodoro, Project, Settings, Subtask, Tag, Task } from '@/core/types';
+import type { MediaRow } from './media';
 
 /** Local-only key/value rows (auth, sync cursor, timer, pet...). */
 export interface MetaRow {
@@ -16,6 +17,8 @@ export class PomotaskDB extends Dexie {
   pomodoros!: Table<Pomodoro, string>;
   settings!: Table<Settings, string>;
   meta!: Table<MetaRow, string>;
+  /** Uploaded wallpapers and alarms. Device-local; see data/media.ts. */
+  media!: Table<MediaRow, string>;
 
   constructor(name = 'pomotask') {
     super(name);
@@ -29,6 +32,7 @@ export class PomotaskDB extends Dexie {
       settings: 'id, dirty',
       meta: 'key',
     });
+    this.version(2).stores({ media: 'id, kind' });
   }
 }
 

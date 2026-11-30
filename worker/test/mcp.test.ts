@@ -288,6 +288,16 @@ describe('full control over tasks, structure and settings', () => {
     expect((await data('list_tasks', { tag: 'Gấp' })).count).toBe(0);
   });
 
+  it('gives a folder a colour, and changes it', async () => {
+    const made = await data('manage_folder', { action: 'create', name: 'Thư mục màu', color: '#8a63d2' });
+    expect(made.ok).toBe(true);
+    expect((await data('list_structure')).folders.find((f: any) => f.name === 'Thư mục màu').color).toBe('#8a63d2');
+    expect((await data('manage_folder', { action: 'recolor', name: 'Thư mục màu', color: '#2fb4a5' })).color).toBe('#2fb4a5');
+    expect((await data('list_structure')).folders.find((f: any) => f.name === 'Thư mục màu').color).toBe('#2fb4a5');
+    await data('manage_folder', { action: 'delete', name: 'Thư mục màu' });
+    await data('empty_trash', {});
+  });
+
   it('nests folders, and refuses a loop', async () => {
     expect((await data('manage_folder', { action: 'create', name: 'Con', parent: 'Việc công ty' })).parent).toBe('Việc công ty');
     const sub = (await data('list_structure')).folders.find((f: any) => f.name === 'Con');

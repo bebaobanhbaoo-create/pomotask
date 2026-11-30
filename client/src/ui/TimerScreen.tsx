@@ -1,21 +1,21 @@
 import { useMemo, useState } from 'react';
 import {
-  Check, ChevronDown, Expand, Hourglass, Music, Pause, Play, Square, X, LayoutGrid, Image as ImageIcon, Plus, Eye, EyeOff,
-  VolumeX, Clock, Timer, Music2, CloudRain, Droplets, Waves, Wind, Moon, Flame, Coffee, AudioLines, AudioWaveform, Activity, Maximize2, Minimize2, ShieldCheck,
-  type LucideIcon,
+  Check, ChevronDown, Expand, Hourglass, Pause, Play, Square, X, LayoutGrid, Image as ImageIcon, ImagePlus, Plus, Eye, EyeOff,
+  Maximize2, Minimize2, ShieldCheck,
 } from 'lucide-react';
-import { isDesktop, setMiniMode } from '@/platform/bridge';
 import { useIsMobile } from '@/app/ui';
+import { isDesktop, setMiniMode } from '@/platform/bridge';
 import { StrictModeDialog } from './StrictMode';
 import * as M from '@/core/timer';
 import { dayKey, formatClock, formatDuration, today as todayKey } from '@/core/dates';
 import { tasksForList } from '@/core/lists';
 import { useData, useSettings, updateSettings } from '@/data/store';
-import { finishStopwatch, pauseTimer, resumeTimer, selectTask as selectTimerTask, setTimerMode, skipBreak, startBreak, startFocus, stopTimer, useTimer, refreshIdle } from '@/timer/timerStore';
+import { finishStopwatch, pauseTimer, resumeTimer, selectTask as selectTimerTask, setTimerMode, skipBreak, startBreak, startFocus, stopTimer, useTimer } from '@/timer/timerStore';
 import { completeTaskFx } from '@/app/effects';
 import { useUI } from '@/app/ui';
-import { NOISES, playNoise, previewNoise } from '@/audio/sounds';
 import { TIMER_BACKGROUNDS, WIDGETS } from '@/data/defaults';
+import { mediaRef } from '@/data/media';
+import { backgroundStyle, useUploads } from './uploads';
 import { t, type Key } from '@/i18n';
 import { MenuItem, Popover, Tomatoes, confirm, usePopover } from './common';
 import { projectName } from './dialogs';
@@ -32,19 +32,6 @@ export const BACKGROUNDS: Record<string, string> = {
   beach: 'linear-gradient(180deg, #59b7d8 0%, #9ed9e8 45%, #e8cf9a 75%, #c49a5c 100%)',
   trees: 'linear-gradient(160deg, #4b5d3a 0%, #2c3a24 55%, #121a0f 100%)',
 };
-
-const NOISE_ICON: Record<string, LucideIcon> = {
-  none: VolumeX, ticking: Clock, fastTicking: Timer, metronome: Music2, rain: CloudRain, stream: Droplets, ocean: Waves, wind: Wind, crickets: Moon, fire: Flame, cafe: Coffee, white: AudioLines, pink: AudioWaveform, brown: Activity,
-};
-export function NoiseIcon({ id, size = 15 }: { id: string; size?: number }) {
-  const I = NOISE_ICON[id] ?? Music;
-  return <I size={size} />;
-}
-const NOISE_NAMES: Record<'vi' | 'en', Record<string, string>> = {
-  vi: { none: 'Tắt', ticking: 'Tích tắc', fastTicking: 'Đếm ngược', metronome: 'Máy đếm nhịp', rain: 'Mưa', stream: 'Suối', ocean: 'Biển', wind: 'Gió', crickets: 'Dế đêm', fire: 'Lửa trại', cafe: 'Quán cà phê', white: 'Nhiễu trắng', pink: 'Nhiễu hồng', brown: 'Nhiễu nâu' },
-  en: { none: 'None', ticking: 'Tic-tac', fastTicking: 'Countdown', metronome: 'Metronome', rain: 'Rain', stream: 'Stream', ocean: 'Ocean Shore', wind: 'Wind', crickets: 'Crickets', fire: 'Bonfire', cafe: 'Cafe', white: 'White Noise', pink: 'Pink Noise', brown: 'Brown Noise' },
-};
-export const noiseName = (id: string) => NOISE_NAMES.vi[id] ?? id;
 
 export function phaseLabel(s: M.TimerState): string {
   if (s.phase === 'workDone') return t('pomo_done_title');
@@ -157,18 +144,17 @@ export function TimerScreen() {
   const project = useData((x) => (task ? x.projects[task.projectId] : undefined));
   const taskPop = usePopover();
   const modePop = usePopover();
-  const noisePop = usePopover();
   const bgPop = usePopover();
   const [widgetsOpen, setWidgetsOpen] = useState(true);
   const [strictOpen, setStrictOpen] = useState(false);
-  const mobile = useIsMobile();
+  const { items: uploads, urls, upload, drop } = useUploads('image');
   const actual = useData((x) => (s.taskId ? Object.values(x.pomodoros).filter((p) => !p.deleted && p.taskId === s.taskId && p.kind === 'countdown').length : 0));
 
   if (fullscreen) return <FlipClock />;
 
   return (
     <div className="timer-screen" role="dialog" aria-label={t('timer_tab')}>
-      <div className="bg" style={{ background: BACKGROUNDS[st.timerBackground] ?? BACKGROUNDS.forest }} />
+      <div className="bg" style={{ background: backgroundStyle(st.timerBackground, urls) }} />
       <div className="timer-center">
         <div className="timer-top">
           <button className="icon-btn" onClick={() => useUI.setState({ timerOpen: false })} aria-label="collapse">
@@ -213,7 +199,7 @@ export function TimerScreen() {
         <div className="timer-actions">
           <TimerControls />
         </div>
-        {/* Same toolbar order as the original app: Strict mode · Timer mode · Fullscreen · White noise. */}
+        {/* Same toolbar order as the original app: Strict mode · Timer mode · Fullscreen. */}
         <div className="timer-tools">
           <button onClick={() => setStrictOpen(true)} className={st.strictMode !== 'off' ? 'on' : ''}>
             <ShieldCheck size={20} />
@@ -226,10 +212,6 @@ export function TimerScreen() {
           <button onClick={() => useUI.setState({ fullscreen: true })}>
             <Expand size={20} />
             {t('fullscreen')}
-          </button>
-          <button onClick={noisePop.open}>
-            <Music size={20} />
-            {t('white_noise')}
           </button>
           {isDesktop() && (
             <button
@@ -260,43 +242,27 @@ export function TimerScreen() {
           <MenuItem label={<div>{t('mode_stopwatch')}<div className="small muted">{t('mode_stopwatch_desc')}</div></div>} checked={s.mode === 'stopwatch'} onClick={() => { modePop.close(); void updateSettings({ timerMode: 'stopwatch' }).then(() => setTimerMode('stopwatch')); }} />
         </Popover>
       )}
-      {noisePop.anchor && (
-        <Popover anchor={noisePop.anchor} onClose={noisePop.close}>
-          <div style={{ width: 300 }}>
-            {/* Phone: a radio list like the original app; desktop: a compact grid. */}
-            <div className={mobile ? 'noise-list' : 'noise-grid'} role="radiogroup" aria-label={t('white_noise')}>
-              {NOISES.map((n) => (
-                <button
-                  key={n}
-                  role="radio"
-                  aria-checked={st.whiteNoise === n}
-                  className={st.whiteNoise === n ? 'on' : ''}
-                  onClick={() => {
-                    void updateSettings({ whiteNoise: n }).then(() => {
-                      const cur = useTimer.getState().s;
-                      if (cur.phase === 'work' && cur.running) playNoise(n, st.whiteNoiseVolume);
-                      else previewNoise(n, st.whiteNoiseVolume, () => void refreshIdle());
-                    });
-                  }}
-                >
-                  <NoiseIcon id={n} /> <span className="grow">{noiseName(n)}</span>
-                  {mobile && <span className="radio" />}
-                </button>
-              ))}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 4px 2px' }}>
-              <span className="small">{t('volume')}</span>
-              <input type="range" min={0} max={1} step={0.05} value={st.whiteNoiseVolume} onChange={(e) => void updateSettings({ whiteNoiseVolume: Number(e.target.value) }).then(refreshIdle)} />
-            </div>
-          </div>
-        </Popover>
-      )}
       {bgPop.anchor && (
         <Popover anchor={bgPop.anchor} onClose={bgPop.close} align="right">
           <div className="bg-swatches" style={{ width: 300 }}>
             {TIMER_BACKGROUNDS.map((b) => (
               <button key={b} className={st.timerBackground === b ? 'on' : ''} style={{ background: BACKGROUNDS[b] }} onClick={() => void updateSettings({ timerBackground: b })} aria-label={b} />
             ))}
+            {uploads.map((m) => (
+              <button
+                key={m.id}
+                className={st.timerBackground === mediaRef(m.id) ? 'on' : ''}
+                style={{ background: `center/cover url(${urls[m.id] ?? ''})` }}
+                onClick={() => void updateSettings({ timerBackground: mediaRef(m.id) })}
+                onContextMenu={(e) => { e.preventDefault(); void drop(m.id); }}
+                aria-label={m.name}
+                title={t('bg_remove_hint', m.name)}
+              />
+            ))}
+            <label className="bg-add" title={t('bg_upload')} aria-label={t('bg_upload')}>
+              <ImagePlus size={18} />
+              <input type="file" accept="image/*" onChange={(e) => void upload(e.target.files?.[0])} />
+            </label>
           </div>
         </Popover>
       )}

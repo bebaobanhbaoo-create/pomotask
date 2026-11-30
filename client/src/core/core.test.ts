@@ -133,6 +133,27 @@ describe('reorder', () => {
 describe('timer', () => {
   const cfg: T.TimerSettings = { pomodoroLength: 25, shortBreakLength: 5, longBreakLength: 15, longBreakAfter: 2, autoStartPomodoro: false, autoStartBreak: true, disableBreak: false, timerMode: 'countdown' };
   const t0 = 1_000_000;
+  it('keeps the minutes already spent when a session is stopped early', () => {
+    let s = T.startWork(T.initialTimer(), { taskId: 'x', lengthMin: 25, mode: 'countdown', now: t0 });
+    // Twenty minutes in, with a pause in the middle: the pomodoro is lost, the work is not.
+    s = T.pause(s, t0 + 10 * 60_000);
+    s = T.resume(s, t0 + 15 * 60_000);
+    const r = T.stopAndRecord(s, t0 + 25 * 60_000);
+    expect(r.state.phase).toBe('idle');
+    expect(r.record).not.toBeNull();
+    expect(r.record!.duration).toBe(20 * 60);
+    expect(r.record!.taskId).toBe('x');
+    // Not a finished pomodoro, so it must not be counted as one.
+    expect(r.record!.kind).toBe('stopwatch');
+  });
+
+  it('keeps nothing for a session stopped in the first minute, or for a break', () => {
+    const s = T.startWork(T.initialTimer(), { taskId: 'x', lengthMin: 25, mode: 'countdown', now: t0 });
+    expect(T.stopAndRecord(s, t0 + 40_000).record).toBeNull();
+    const b = T.startBreak({ ...s, phase: 'workDone' }, cfg, t0);
+    expect(T.stopAndRecord(b, t0 + 4 * 60_000).record).toBeNull();
+  });
+
   it('counts down with pauses and records on finish', () => {
     let s = T.startWork(T.initialTimer(), { taskId: 'x', lengthMin: 25, mode: 'countdown', now: t0 });
     expect(T.remaining(s, t0 + 60_000)).toBe(24 * 60);

@@ -49,9 +49,17 @@ export async function deleteProject(id: ID): Promise<boolean> {
   return true;
 }
 
-export async function createFolder(name: string, parentId: ID | null = null): Promise<Folder> {
-  const fs = live(useData.getState().folders).filter((x) => (x.parentId ?? null) === parentId);
-  const f: Folder = { ...meta(), name: name.trim(), order: Math.max(0, ...fs.map((x) => x.order)) + 1, collapsed: false, parentId };
+export async function createFolder(name: string, parentId: ID | null = null, color?: string): Promise<Folder> {
+  const all = live(useData.getState().folders);
+  const fs = all.filter((x) => (x.parentId ?? null) === parentId);
+  const f: Folder = {
+    ...meta(),
+    name: name.trim(),
+    order: Math.max(0, ...fs.map((x) => x.order)) + 1,
+    collapsed: false,
+    parentId,
+    color: color ?? PROJECT_COLORS[all.length % PROJECT_COLORS.length],
+  };
   await put('folders', f);
   return f;
 }

@@ -184,7 +184,7 @@ export function Sidebar() {
           {...dropProps('f' + f.id, (e) => onProjectDrop(e, null, f.id))}
         >
           {f.collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-          <FolderIcon size={16} color="var(--text-2)" />
+          <FolderIcon size={16} color={f.color || 'var(--text-2)'} />
           <span className="label">{f.name}</span>
           <button className="icon-btn more" style={{ width: 26, height: 26 }} onClick={(e) => { e.stopPropagation(); setDialog({ kind: 'folder', parentId: f.id }); }} aria-label={t('folder_new_sub')} title={t('folder_new_sub')}>
             <FolderPlus size={15} />

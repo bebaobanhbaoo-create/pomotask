@@ -285,3 +285,43 @@ test('folders nest, deleting one takes everything inside, and the trash gives it
   await page.locator('.nav-item', { hasText: 'Quý 4' }).click();
   await expect(page.locator('.task-row .name', { hasText: 'Viết báo cáo quý 4' })).toBeVisible();
 });
+
+test('personalisation: a custom colour, a folder colour, and an uploaded alarm', async ({ page }) => {
+  // A colour the user mixes themselves joins the palette and stays there.
+  await page.getByRole('button', { name: 'Thư mục mới' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Thư mục mới' });
+  await dlg.locator('input.input').first().fill('Việc công ty');
+  // React listens through its own value setter, so go in the way the browser would.
+  await dlg.locator('.pick-color input[type=color]').evaluate((el: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    set.call(el, '#00a3a3');
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(dlg.locator('.colors button[aria-label="#00a3a3"]')).toBeVisible();
+  await dlg.getByRole('button', { name: 'Lưu' }).click();
+
+  // The folder wears it, and the palette offers it to a project next.
+  await expect(page.locator('.nav-item', { hasText: 'Việc công ty' }).first().locator('svg.lucide-folder')).toHaveAttribute('stroke', '#00a3a3');
+  await page.getByRole('button', { name: 'Thêm dự án' }).click();
+  await expect(page.getByRole('dialog', { name: 'Dự án mới' }).locator('.colors button[aria-label="#00a3a3"]')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Dự án mới' }).getByRole('button', { name: 'Huỷ' }).click();
+
+  // An uploaded sound is kept on the device and offered as an alarm.
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await page.locator('.settings-nav .nav-item', { hasText: 'Đồng hồ Pomodoro' }).click();
+  await expect(page.getByText('Âm nền')).toHaveCount(0); // the noise feature is gone
+  await page.locator('.file-btn input[type=file]').setInputFiles({
+    name: 'chuong-cua-toi.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.concat([Buffer.from('RIFF$\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0@\x1f\0\0\x80>\0\0\x02\0\x10\0data\0\0\0\0', 'binary')]),
+  });
+  await expect(page.locator('.upload-row', { hasText: 'chuong-cua-toi' })).toBeVisible();
+  await page.locator('.set-row', { hasText: 'Âm báo hết giờ tập trung' }).locator('select').selectOption({ label: 'chuong-cua-toi' });
+
+  // It survives a reload, both the file and the choice.
+  await page.reload();
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await page.locator('.settings-nav .nav-item', { hasText: 'Đồng hồ Pomodoro' }).click();
+  await expect(page.locator('.upload-row', { hasText: 'chuong-cua-toi' })).toBeVisible();
+  await expect(page.locator('.set-row', { hasText: 'Âm báo hết giờ tập trung' }).locator('select')).toHaveValue(/^custom:/);
+});

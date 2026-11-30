@@ -247,7 +247,6 @@ export const en = {
   today_records: 'Today\'s Focus Time Records',
   today_tasks: 'Today',
   edit_widgets: 'Widgets',
-  white_noise: 'White Noise',
   background: 'Background',
 
   // pomodoro settings
@@ -262,6 +261,18 @@ export const en = {
   auto_start_break: 'Auto Start of Break',
   disable_break: 'Disable Break',
   alarm_sound: 'Alarm Sound',
+  preview: 'Preview',
+  sound_yours: 'Your sounds',
+  sound_missing: 'That file is not on this device',
+  sound_upload: 'Add a sound',
+  sound_upload_hint: 'An audio file under 3 MB. Kept on this device only, never synced.',
+  sound_choose: 'Choose a file…',
+  upload_too_big: 'That file is too big.',
+  upload_wrong_type: 'That is not the right kind of file.',
+  bg_upload: 'Upload a wallpaper',
+  bg_remove_hint: '{0} — right-click to remove',
+  color_add: 'Add your own colour',
+  color_forget: 'Right-click to take this colour out of the palette',
   focus_alarm: 'Focus Alarm',
   break_alarm: 'Break Alarm',
   volume: 'Volume',
@@ -292,7 +303,7 @@ export const en = {
   pur_repeat: 'Repeating tasks',
   pur_reminder: 'Task reminders',
   pur_pomodoro: 'Customizable Pomodoro timer',
-  pur_sound: 'More white noise and alarm sounds',
+  pur_sound: 'Upload your own alarms and wallpapers',
   pur_theme: 'More themes',
 
   // general / appearance / about

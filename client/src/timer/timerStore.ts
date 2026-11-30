@@ -1,6 +1,6 @@
 /**
  * Runtime around the pure timer machine: persistence, ticking, recording
- * focus sessions, alarms, white noise, notifications and taskbar progress.
+ * focus sessions, alarms, notifications and taskbar progress.
  */
 import { create } from 'zustand';
 import * as M from '@/core/timer';
@@ -10,7 +10,7 @@ import { addPomodoro } from '@/data/actions';
 import { getMeta, setMeta } from '@/data/db';
 import { settings, useData } from '@/data/store';
 import { api, useAuth } from '@/data/api';
-import { playAlarm, playNoise, stopNoise } from '@/audio/sounds';
+import { playSound } from '@/audio/sounds';
 import { cancelNotification, notify, scheduleNotification, setTaskbarProgress } from '@/platform/bridge';
 import { pushEnabled, schedulePush } from '@/platform/webpush';
 import { logNotification } from '@/app/notifications';
@@ -52,10 +52,6 @@ async function commit(s: M.TimerState, share = true) {
 const recordId = (start: number) => `pomo-${Math.round(start)}`;
 
 function sideEffects(s: M.TimerState) {
-  const st = settings();
-  // White noise only while focusing.
-  if (s.phase === 'work' && s.running) playNoise(st.whiteNoise, st.whiteNoiseVolume);
-  else stopNoise();
   // Notification at the end of the phase while the app is in the background:
   // local notification on the native iOS app, server push for the home-screen web app.
   const counting = s.running && s.segmentStart !== null && !(s.phase === 'work' && s.mode === 'stopwatch');
@@ -90,16 +86,16 @@ async function handleEvents(events: M.TimerEvent[], fromBackground: boolean) {
       const id = recordId(e.record.start);
       await addPomodoro({ ...e.record, manual: false }, id);
       if (!fromBackground) {
-        playAlarm(st.workAlarm, st.alarmVolume);
+        playSound(st.workAlarm, st.alarmVolume);
         notifyUser(t('pomo_done_title'), t('pomo_done_msg'));
       }
     } else if (e.type === 'breakFinished') {
       if (!fromBackground) {
-        playAlarm(st.breakAlarm, st.alarmVolume);
+        playSound(st.breakAlarm, st.alarmVolume);
         notifyUser(t('break_done_title'), t('break_done_msg'));
       }
     } else if (e.type === 'milestone') {
-      playAlarm(st.workAlarm, st.alarmVolume);
+      playSound(st.workAlarm, st.alarmVolume);
       notifyUser(t('milestone_title', formatDuration(e.seconds)), t('milestone_msg'));
     }
   }
@@ -194,7 +190,12 @@ export async function startFocus(taskId: ID | null = useTimer.getState().s.taskI
 
 export const pauseTimer = () => commit(M.pause(useTimer.getState().s, Date.now()));
 export const resumeTimer = () => commit(M.resume(useTimer.getState().s, Date.now()));
-export const stopTimer = () => commit({ ...M.stop(useTimer.getState().s), length: taskLength(useTimer.getState().s.taskId) * 60, mode: cfg().timerMode });
+export async function stopTimer() {
+  const { s } = useTimer.getState();
+  const r = M.stopAndRecord(s, Date.now());
+  if (r.record) await addPomodoro({ ...r.record, manual: false }, recordId(r.record.start));
+  await commit({ ...r.state, length: taskLength(s.taskId) * 60, mode: cfg().timerMode });
+}
 export const startBreak = () => commit(M.startBreak(useTimer.getState().s, cfg(), Date.now()));
 export const skipBreak = () => commit(M.skipBreak(useTimer.getState().s, cfg()));
 
