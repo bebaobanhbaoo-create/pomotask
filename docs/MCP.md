@@ -36,15 +36,44 @@ ChatGPT đã đổi giao diện trong năm 2026 nên đường đi tuỳ bản b
 
 ## Trợ lý làm được gì
 
-| Công cụ | Việc | Đọc hay ghi |
-|---|---|---|
-| `get_context` | Tóm tắt: việc đang mở, quá hạn, đến hạn hôm nay, dự án, nhãn, thống kê tập trung, cài đặt đồng hồ | Đọc |
-| `list_tasks` | Liệt kê việc theo dự án, theo ngày, có kèm việc đã xong hay không | Đọc |
-| `list_projects` | Danh sách dự án và nhãn, kèm số việc đang mở | Đọc |
-| `create_tasks` | Tạo việc mới, hoặc sửa việc cũ khi gửi kèm `id` | Ghi |
-| `complete_task` | Đánh dấu hoàn thành | Ghi |
-| `reopen_task` | Mở lại việc đã xong | Ghi |
-| `delete_task` | Xoá việc | Ghi |
+Đủ mọi thao tác tổ chức công việc mà bạn làm được bằng tay trong app.
+
+**Đọc**
+
+| Công cụ | Việc |
+|---|---|
+| `get_context` | Việc đang mở, quá hạn, đến hạn hôm nay, dự án, thư mục, nhãn, thống kê tập trung, cài đặt |
+| `list_tasks` | Lọc theo dự án, nhãn, ngày, quá hạn, tìm theo chữ; trả kèm id |
+| `list_structure` | Dự án (kèm thư mục, màu, số việc đang mở), thư mục, nhãn, kèm id |
+| `get_settings` | Toàn bộ cài đặt, kèm danh sách mục sửa được |
+
+**Nhiệm vụ**
+
+| Công cụ | Việc |
+|---|---|
+| `create_tasks` | Tạo nhiều việc một lượt; gửi kèm `id` thì sửa việc cũ |
+| `update_task` | Sửa một việc: tên, ghi chú, dự án, hạn, giờ, số Pomodoro, ưu tiên, nhãn, ghim Hôm nay, xong hay chưa |
+| `complete_task` | Đánh dấu xong; việc lặp tự sinh lần kế tiếp |
+| `reopen_task` | Mở lại việc đã xong |
+| `delete_tasks` | Xoá nhiều việc; việc lặp chọn xoá một lần hay cả chuỗi |
+| `manage_subtask` | Thêm, đổi tên, tích, bỏ tích, xoá một nhiệm vụ con |
+
+**Dự án, thư mục, nhãn**
+
+| Công cụ | Việc |
+|---|---|
+| `manage_project` | Tạo, đổi tên, đổi màu, chuyển thư mục, đánh dấu hoàn thành (ẩn), khôi phục, xoá |
+| `manage_folder` | Tạo, đổi tên, xoá |
+| `manage_tag` | Tạo, đổi tên, đổi màu, xoá |
+| `reorder` | Sắp lại thứ tự dự án, thư mục hoặc nhãn |
+
+**Cài đặt**
+
+| Công cụ | Việc |
+|---|---|
+| `update_settings` | Độ dài Pomodoro và giờ nghỉ, mục tiêu ngày, tự động chạy tiếp, hạn mặc định, cách sắp xếp, kiểu đồng hồ, giao diện sáng tối, chế độ nghiêm ngặt, độ khó nuôi pet, bật tắt tính năng |
+
+Cài đặt riêng của từng máy (taskbar Windows, khởi động cùng máy, âm thanh) **cố tình không cho sửa từ xa**, vì chúng thuộc về máy chứ không thuộc tài khoản.
 
 ## An toàn
 
@@ -52,6 +81,7 @@ ChatGPT đã đổi giao diện trong năm 2026 nên đường đi tuỳ bản b
 - **Khoá chỉ lưu dạng băm.** Lộ cơ sở dữ liệu cũng không dùng lại được khoá.
 - **Thu hồi bất cứ lúc nào** trong Cài đặt. Tối đa 5 khoá một tài khoản.
 - **Kế hoạch do AI gửi đi qua đúng bộ kiểm tra của phần nhập JSON**: sai định dạng thì bị bỏ qua và báo lỗi, không ghi nửa vời.
+- **Xoá đi kèm đúng như trong app**: xoá dự án thì mất luôn việc bên trong, xoá thư mục thì dự án chỉ rời thư mục, xoá nhãn thì việc vẫn còn. Dự án cuối cùng không xoá được, giống hệt app.
 - **Không nhân bản.** Việc trùng tên + dự án + ngày với một việc đang mở sẽ được cập nhật chứ không tạo mới, nên gửi lại cùng một kế hoạch vẫn an toàn.
 - Mỗi lần gọi tạo tối đa **60 việc**.
 - **Giờ tính theo Asia/Ho_Chi_Minh**, không theo giờ máy chủ. Máy chủ chạy giờ UTC nên nếu không quy đổi, "hôm nay" và "09:00" sẽ lệch 7 tiếng.

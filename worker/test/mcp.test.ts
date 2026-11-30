@@ -83,7 +83,7 @@ describe('MCP connector', () => {
     expect(names).toContain('create_tasks');
     const read = list.data.result.tools.find((t: any) => t.name === 'list_tasks');
     expect(read.annotations.readOnlyHint).toBe(true);
-    expect(list.data.result.tools.find((t: any) => t.name === 'delete_task').annotations.destructiveHint).toBe(true);
+    expect(list.data.result.tools.find((t: any) => t.name === 'delete_tasks').annotations.destructiveHint).toBe(true);
   });
 
   it('answers an unknown method and an unknown tool as protocol errors', async () => {
@@ -142,7 +142,7 @@ describe('MCP connector', () => {
     const id = listed.structuredContent.tasks[0].id;
     expect((await callTool('complete_task', { id })).structuredContent.ok).toBe(true);
     expect((await callTool('complete_task', { id: 'nope' })).isError).toBe(true);
-    const del = await callTool('delete_task', { id });
+    const del = await callTool('delete_tasks', { ids: [id] });
     expect(del.structuredContent.ok).toBe(true);
     const after = await callTool('list_tasks', { includeCompleted: true });
     expect(after.structuredContent.tasks.map((t: any) => t.id)).not.toContain(id);
@@ -193,5 +193,137 @@ describe('reopening a task', () => {
     expect((await tool('reopen_task', { id })).structuredContent.ok).toBe(true);
     expect((await tool('list_tasks', {})).structuredContent.count).toBe(1);
     expect((await tool('reopen_task', { id: 'nope' })).isError).toBe(true);
+  });
+});
+
+describe('full control over tasks, structure and settings', () => {
+  let k = '';
+  let token = '';
+  const tool = async (name: string, args: unknown = {}) => {
+    const req = new Request('https://app.test/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${k}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    });
+    return (JSON.parse(await (await handleMcp(req, env)).text()) as any).result;
+  };
+  const data = async (name: string, args: unknown = {}) => (await tool(name, args)).structuredContent;
+
+  beforeAll(async () => {
+    token = (await api('/auth/register', { body: { email: 'full@x.io', password: 'secret1' } })).data.token;
+    k = (await api('/connectors', { body: { name: 'c' }, token })).data.token;
+    // The apps create the settings record on first run; do the same here.
+    await api('/sync', {
+      token,
+      body: {
+        since: 0,
+        changes: {
+          settings: [{ id: 'settings', updatedAt: 1, deleted: false, pomodoroLength: 25, shortBreakLength: 5, longBreakLength: 15, longBreakAfter: 4, dailyGoalHours: 3, defaultDue: 'none', sortMode: 'project' }],
+          projects: [{ id: 'p-default', updatedAt: 1, deleted: false, name: '', color: '#f05b4b', order: 0, folderId: null, hidden: false, isDefault: true }],
+        },
+      },
+    });
+  });
+
+  it('builds a folder, a project inside it, and a tag', async () => {
+    expect((await data('manage_folder', { action: 'create', name: 'Việc công ty' })).ok).toBe(true);
+    const p = await data('manage_project', { action: 'create', name: 'Dự án A', folder: 'Việc công ty', color: '#3d9df3' });
+    expect(p.ok).toBe(true);
+    expect((await data('manage_tag', { action: 'create', name: 'Gấp' })).ok).toBe(true);
+    const st = await data('list_structure');
+    expect(st.projects.find((x: any) => x.name === 'Dự án A').folder).toBe('Việc công ty');
+    expect(st.tags.map((x: any) => x.name)).toContain('Gấp');
+  });
+
+  it('refuses a duplicate name and an unknown target', async () => {
+    expect((await tool('manage_project', { action: 'create', name: 'Dự án A' })).isError).toBe(true);
+    expect((await tool('manage_folder', { action: 'rename', name: 'Không có', newName: 'X' })).isError).toBe(true);
+  });
+
+  it('edits one task in every way a person can', async () => {
+    await data('create_tasks', { tasks: [{ title: 'Việc gốc', project: 'Dự án A' }] });
+    const id = (await data('list_tasks', {})).tasks[0].id;
+    expect((await data('update_task', { id, title: 'Việc đã đổi tên', priority: 'high', pomodoros: 3, due: 'today', start: '08:30', today: true, tags: ['Gấp'], note: 'ghi chú' })).ok).toBe(true);
+    const t = (await data('list_tasks', {})).tasks[0];
+    expect(t.title).toBe('Việc đã đổi tên');
+    expect(t.priority).toBe('high');
+    expect(t.pomodoros).toBe(3);
+    expect(t.start).toBe('08:30');
+    expect(t.tags).toEqual(['Gấp']);
+    expect(t.note).toBe('ghi chú');
+    // Moving between projects, and clearing a date.
+    await data('update_task', { id, project: 'Nhiệm vụ', due: 'none' });
+    const moved = (await data('list_tasks', {})).tasks[0];
+    expect(moved.project).toBe('Nhiệm vụ');
+    expect(moved.due).toBeUndefined();
+  });
+
+  it('adds, ticks, renames and deletes a subtask', async () => {
+    const taskId = (await data('list_tasks', {})).tasks[0].id;
+    const sub = await data('manage_subtask', { action: 'add', taskId, title: 'Bước 1' });
+    expect(sub.ok).toBe(true);
+    expect((await data('manage_subtask', { action: 'toggle', id: sub.id, done: true })).done).toBe(true);
+    expect((await data('manage_subtask', { action: 'rename', id: sub.id, title: 'Bước một' })).title).toBe('Bước một');
+    expect((await data('manage_subtask', { action: 'delete', id: sub.id })).ok).toBe(true);
+    expect((await data('list_tasks', {})).tasks[0].subtaskIds).toEqual([]);
+  });
+
+  it('keeps a repeating task going, or ends it', async () => {
+    await data('create_tasks', { tasks: [{ title: 'Việc lặp', due: '2026-12-01', repeat: { unit: 'day', every: 1 } }] });
+    const rep = (await data('list_tasks', { search: 'Việc lặp' })).tasks[0];
+    const done = await data('complete_task', { id: rep.id });
+    expect(done.nextOccurrence).toBe('2026-12-02');
+    const next = (await data('list_tasks', { search: 'Việc lặp' })).tasks[0];
+    const ended = await data('delete_tasks', { ids: [next.id], mode: 'series' });
+    expect(ended.ok).toBe(true);
+    expect((await data('list_tasks', { search: 'Việc lặp' })).count).toBe(0);
+  });
+
+  it('deleting a tag keeps the tasks, deleting a folder keeps the projects', async () => {
+    await data('create_tasks', { tasks: [{ title: 'Có nhãn', tags: ['Gấp'] }] });
+    const before = (await data('list_tasks', {})).count;
+    expect((await data('manage_tag', { action: 'delete', name: 'Gấp' })).ok).toBe(true);
+    expect((await data('list_tasks', {})).count).toBe(before);
+    expect((await data('list_tasks', { tag: 'Gấp' })).count).toBe(0);
+
+    const freed = await data('manage_folder', { action: 'delete', name: 'Việc công ty' });
+    expect(freed.projectsFreed).toBe(1);
+    expect((await data('list_structure')).projects.find((x: any) => x.name === 'Dự án A').folder).toBe(null);
+  });
+
+  it('deleting a project takes its tasks, and the last project cannot go', async () => {
+    await data('create_tasks', { tasks: [{ title: 'Trong dự án A', project: 'Dự án A' }] });
+    const gone = await data('manage_project', { action: 'delete', name: 'Dự án A' });
+    expect(gone.ok).toBe(true);
+    expect(gone.tasksDeleted).toBeGreaterThan(0);
+    expect((await data('list_tasks', { project: 'Dự án A' })).count).toBe(0);
+    // Only the inbox is left now.
+    expect((await tool('manage_project', { action: 'delete', name: 'Nhiệm vụ' })).isError).toBe(true);
+  });
+
+  it('hides and restores a project', async () => {
+    await data('manage_project', { action: 'create', name: 'Tạm ẩn' });
+    await data('manage_project', { action: 'hide', name: 'Tạm ẩn' });
+    expect((await data('list_structure')).projects.some((x: any) => x.name === 'Tạm ẩn')).toBe(false);
+    expect((await data('list_structure', { includeHidden: true })).projects.some((x: any) => x.name === 'Tạm ẩn')).toBe(true);
+    await data('manage_project', { action: 'show', name: 'Tạm ẩn' });
+    expect((await data('list_structure')).projects.some((x: any) => x.name === 'Tạm ẩn')).toBe(true);
+  });
+
+  it('reorders projects by name', async () => {
+    const out = await data('reorder', { what: 'projects', names: ['Tạm ẩn'] });
+    expect(out.order[0]).toBe('Tạm ẩn');
+  });
+
+  it('changes the settings it is allowed to, and refuses the rest', async () => {
+    const ok = await data('update_settings', { pomodoroLength: 50, dailyGoalHours: 4.5, defaultDue: 'today' });
+    expect(ok.applied).toBe(true);
+    expect(ok.changed).toEqual({ pomodoroLength: 50, dailyGoalHours: 4.5, defaultDue: 'today' });
+    expect((await data('get_settings')).settings.pomodoroLength).toBe(50);
+
+    const bad = await data('update_settings', { pomodoroLength: 9999, defaultDue: 'someday', launchAtLogin: true });
+    expect(bad.applied).toBe(false);
+    expect(bad.rejected).toHaveLength(3);
+    expect((await data('get_settings')).settings.pomodoroLength).toBe(50);
   });
 });
