@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { Modal, confirm } from './common';
 import { PROJECT_COLORS } from '@/data/defaults';
-import { createFolder, createProject, createTag, deleteFolder, deleteProject, deleteTag, updateFolder, updateProject, updateTag } from '@/data/actions';
+import { createFolder, createProject, createTag, deleteFolder, deleteProject, deleteTag, updateFolder, updateProject, updateTag, wouldLoop } from '@/data/actions';
 import { useData } from '@/data/store';
 import { t } from '@/i18n';
-import type { Folder, Project, Tag } from '@/core/types';
+import type { Folder, ID, Project, Tag } from '@/core/types';
+import { TRASH_DAYS } from '@/core/trash';
 import { openList, toast, useUI } from '@/app/ui';
 
 function Colors({ value, onChange }: { value: string; onChange: (c: string) => void }) {
@@ -138,12 +139,23 @@ export function TagDialog({ tag, onClose }: { tag?: Tag; onClose: () => void }) 
   );
 }
 
-export function FolderDialog({ folder, onClose }: { folder?: Folder; onClose: () => void }) {
+export function FolderDialog({ folder, parentId, onClose }: { folder?: Folder; parentId?: ID | null; onClose: () => void }) {
+  const all = Object.values(useData((s) => s.folders)).filter((f) => !f.deleted);
   const [name, setName] = useState(folder?.name ?? '');
+  const [parent, setParent] = useState<ID | null>(folder ? (folder.parentId ?? null) : (parentId ?? null));
+  // A folder cannot move inside itself or inside one of its own children.
+  const choices = all.filter((f) => !folder || (f.id !== folder.id && !wouldLoop(folder.id, f.id)));
   const save = async () => {
     if (!name.trim()) return;
-    if (folder) await updateFolder(folder.id, { name: name.trim() });
-    else await createFolder(name);
+    if (folder) await updateFolder(folder.id, { name: name.trim(), parentId: parent });
+    else await createFolder(name, parent);
+    onClose();
+  };
+  const del = async () => {
+    if (!folder) return;
+    if (!(await confirm({ title: t('delete_folder_q', folder.name), message: t('folder_delete_ask', TRASH_DAYS), buttons: [{ label: t('delete'), value: 'x', danger: true }] }))) return;
+    const r = await deleteFolder(folder.id);
+    if (r) toast(t('folder_deleted', folder.name, r.projects, r.tasks));
     onClose();
   };
   return (
@@ -153,14 +165,7 @@ export function FolderDialog({ folder, onClose }: { folder?: Folder; onClose: ()
       actions={
         <>
           {folder && (
-            <button
-              className="btn danger"
-              style={{ marginRight: 'auto' }}
-              onClick={async () => {
-                await deleteFolder(folder.id);
-                onClose();
-              }}
-            >
+            <button className="btn danger" style={{ marginRight: 'auto' }} onClick={() => void del()}>
               {t('delete')}
             </button>
           )}
@@ -173,6 +178,15 @@ export function FolderDialog({ folder, onClose }: { folder?: Folder; onClose: ()
         <label className="field">
           <span>{t('folder_name')}</span>
           <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        </label>
+        <label className="field">
+          <span>{t('folder_parent')}</span>
+          <select className="select" value={parent ?? ''} onChange={(e) => setParent(e.target.value || null)}>
+            <option value="">{t('folder_parent_none')}</option>
+            {choices.map((f) => (
+              <option key={f.id} value={f.id}>{f.name}</option>
+            ))}
+          </select>
         </label>
       </div>
     </Modal>

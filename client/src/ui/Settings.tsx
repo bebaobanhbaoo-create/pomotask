@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, Crown, Info, Palette, SlidersHorizontal, Timer, User, List, Play, FileJson } from 'lucide-react';
+import { Check, Crown, Info, Palette, SlidersHorizontal, Timer, User, List, Play, FileJson, Trash2 } from 'lucide-react';
 import { DataSettings } from './DataExchange';
+import { TrashPanel } from './Trash';
 import { useData, useSettings, updateSettings } from '@/data/store';
 import { updateProject } from '@/data/actions';
 import { closeModal, toast, useUI, type SettingsTab } from '@/app/ui';
@@ -30,6 +31,7 @@ const TABS: { id: SettingsTab; icon: ReactNode; label: Key }[] = [
   { id: 'projects', icon: <List size={16} />, label: 'projects_settings' },
   { id: 'appearance', icon: <Palette size={16} />, label: 'appearance' },
   { id: 'data', icon: <FileJson size={16} />, label: 'data_tab' },
+  { id: 'trash', icon: <Trash2 size={16} />, label: 'trash' },
   { id: 'about', icon: <Info size={16} />, label: 'about' },
 ];
 
@@ -62,6 +64,7 @@ export function SettingsModal() {
           {tab === 'projects' && <ProjectsSettings />}
           {tab === 'appearance' && <Appearance />}
           {tab === 'data' && <DataSettings />}
+          {tab === 'trash' && <TrashPanel />}
           {tab === 'about' && <About />}
         </div>
       </div>

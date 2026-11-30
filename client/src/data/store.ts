@@ -4,6 +4,7 @@
  * restart. The dataset of a personal to-do app is small enough to keep in RAM.
  */
 import { create } from 'zustand';
+import { uuid } from './id';
 import { db } from './db';
 import { defaultSettings, PROJECT_COLORS } from './defaults';
 import { ENTITY_NAMES, SETTINGS_ID, type EntityMap, type EntityName, type Settings, type SyncMeta } from '@/core/types';
@@ -103,10 +104,36 @@ export async function patch<K extends EntityName>(entity: K, id: string, changes
   await put(entity, { ...cur, ...changes });
 }
 
-/** Soft delete (tombstone) so the deletion propagates through sync. */
+/**
+ * Soft delete (tombstone) so the deletion propagates through sync. The record
+ * also goes to the trash, where it can be restored until the trash is emptied.
+ * Pass one `group` for everything a single action removes so it comes back
+ * together.
+ */
 export async function remove<K extends EntityName>(entity: K, ...ids: string[]) {
+  await removeIn(entity, newDeleteGroup(), ids);
+}
+
+export const newDeleteGroup = () => uuid();
+
+export async function removeIn<K extends EntityName>(entity: K, group: string, ids: string[]) {
   const map = useData.getState()[entity] as Record<string, EntityMap[K]>;
-  const recs = ids.map((id) => map[id]).filter(Boolean).map((r) => ({ ...r, deleted: true }));
+  const at = Date.now();
+  const recs = ids.map((id) => map[id]).filter(Boolean).map((r) => ({ ...r, deleted: true, deletedAt: at, deleteGroup: group }));
+  await put(entity, ...recs);
+}
+
+/** Put a record back; the trash calls this for every member of a group. */
+export async function restoreIn<K extends EntityName>(entity: K, ids: string[]) {
+  const map = useData.getState()[entity] as Record<string, EntityMap[K]>;
+  const recs = ids.map((id) => map[id]).filter(Boolean).map((r) => ({ ...r, deleted: false, deletedAt: null, deleteGroup: null }));
+  await put(entity, ...recs);
+}
+
+/** Drop a record out of the trash for good; the tombstone stays, to sync. */
+export async function purgeIn<K extends EntityName>(entity: K, ids: string[]) {
+  const map = useData.getState()[entity] as Record<string, EntityMap[K]>;
+  const recs = ids.map((id) => map[id]).filter(Boolean).map((r) => ({ ...r, deleted: true, deletedAt: null, deleteGroup: null }));
   await put(entity, ...recs);
 }
 

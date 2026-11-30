@@ -239,3 +239,49 @@ test('iPhone: screens opened from the project list sit above it, not behind', as
   expect(wide).toEqual([]);
   await ctx.close();
 });
+
+test('folders nest, deleting one takes everything inside, and the trash gives it back', async ({ page }) => {
+  const dialog = (name: string) => page.getByRole('dialog', { name });
+
+  // A folder, a folder inside it, and a project inside that.
+  await page.getByRole('button', { name: 'Thư mục mới' }).click();
+  await dialog('Thư mục mới').locator('input').first().fill('Việc công ty');
+  await dialog('Thư mục mới').getByRole('button', { name: 'Lưu' }).click();
+  const outer = page.locator('.nav-item', { hasText: 'Việc công ty' }).first();
+  await expect(outer).toBeVisible();
+
+  await outer.hover(); // the row's buttons only show on hover
+  await outer.getByRole('button', { name: 'Thư mục con' }).click();
+  await dialog('Thư mục mới').locator('input').first().fill('Báo cáo');
+  await dialog('Thư mục mới').getByRole('button', { name: 'Lưu' }).click();
+  const inner = page.locator('.folder-children > div > .nav-item', { hasText: 'Báo cáo' }).first();
+  await expect(inner).toBeVisible();
+
+  await page.locator('.folder-children .folder-children .nav-item', { hasText: 'Kéo dự án' }).click();
+  await dialog('Dự án mới').locator('input').first().fill('Quý 4');
+  await dialog('Dự án mới').getByRole('button', { name: 'Lưu' }).click();
+  await expect(page.locator('.nav-item', { hasText: 'Quý 4' })).toBeVisible();
+  await page.locator('.nav-item', { hasText: 'Quý 4' }).click();
+  await addTask(page, 'Viết báo cáo quý 4');
+
+  // Deleting the outer folder takes the subfolder, the project and the task.
+  await outer.hover();
+  await outer.getByRole('button', { name: 'Sửa thư mục' }).click();
+  await dialog('Sửa thư mục').getByRole('button', { name: 'Xoá' }).click();
+  await dialog('Xoá thư mục "Việc công ty"?').getByRole('button', { name: 'Xoá' }).click();
+  await expect(page.locator('.nav-item', { hasText: 'Việc công ty' })).toHaveCount(0);
+  await expect(page.locator('.nav-item', { hasText: 'Báo cáo' })).toHaveCount(0);
+  await expect(page.locator('.nav-item', { hasText: 'Quý 4' })).toHaveCount(0);
+
+  // Settings → Thùng rác → Khôi phục brings the whole branch back.
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await page.locator('.settings-nav .nav-item', { hasText: 'Thùng rác' }).click();
+  const row = page.locator('.trash-row', { hasText: 'Việc công ty' });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: 'Khôi phục' }).click();
+  await page.getByRole('dialog', { name: 'Cài đặt' }).getByRole('button', { name: 'close' }).click();
+  await expect(page.locator('.nav-item', { hasText: 'Việc công ty' })).toBeVisible();
+  await expect(page.locator('.nav-item', { hasText: 'Quý 4' })).toBeVisible();
+  await page.locator('.nav-item', { hasText: 'Quý 4' }).click();
+  await expect(page.locator('.task-row .name', { hasText: 'Viết báo cáo quý 4' })).toBeVisible();
+});

@@ -80,7 +80,26 @@ export async function writeAll(env: Env, uid: string, groups: Partial<Record<Ent
 }
 
 export const stamp = <T extends Synced>(r: T, now = Date.now()): T => ({ ...r, updatedAt: now, dirty: 0 });
-export const tombstone = <T extends Synced>(r: T, now = Date.now()): T => ({ ...r, deleted: true, updatedAt: now, dirty: 0 });
+
+/**
+ * Deleting sends a record to the trash: the tombstone still travels to every
+ * device, but `deletedAt` keeps it recoverable, and everything removed by one
+ * action shares a `deleteGroup` so a single Restore brings the branch back.
+ */
+export const tombstone = <T extends Synced>(r: T, now = Date.now(), group?: string): T => ({
+  ...r,
+  deleted: true,
+  deletedAt: now,
+  deleteGroup: group ?? r.id,
+  updatedAt: now,
+  dirty: 0,
+});
+
+/** Put a record back where it was. */
+export const untomb = <T extends Synced>(r: T, now = Date.now()): T => ({ ...r, deleted: false, deletedAt: null, deleteGroup: null, updatedAt: now, dirty: 0 });
+
+/** Keep the tombstone, drop the way back. */
+export const purge = <T extends Synced>(r: T, now = Date.now()): T => ({ ...r, deleted: true, deletedAt: null, deleteGroup: null, updatedAt: now, dirty: 0 });
 
 export const meta = (now = Date.now()) => ({ id: uuid(), updatedAt: now, deleted: false, dirty: 0 as const });
 
@@ -108,14 +127,38 @@ export const findFolder = (t: Tables, name: string) => live(t.folders).find((f) 
 export const findTag = (t: Tables, name: string) => live(t.tags).find((x) => norm(x.name) === norm(name));
 
 /** Delete tasks and everything hanging off them, as the app does. */
-export function cascadeTasks(t: Tables, ids: string[], now: number) {
+export function cascadeTasks(t: Tables, ids: string[], now: number, group = uuid()) {
   const set = new Set(ids);
   const tasks = live(t.tasks).filter((x) => set.has(x.id));
   const subtasks = live(t.subtasks).filter((s) => set.has(s.taskId));
   const pomodoros = live(t.pomodoros).filter((p) => p.taskId && set.has(p.taskId));
   return {
-    tasks: tasks.map((x) => tombstone(x, now)),
-    subtasks: subtasks.map((x) => tombstone(x, now)),
-    pomodoros: pomodoros.map((x) => tombstone(x, now)),
+    tasks: tasks.map((x) => tombstone(x, now, group)),
+    subtasks: subtasks.map((x) => tombstone(x, now, group)),
+    pomodoros: pomodoros.map((x) => tombstone(x, now, group)),
   };
+}
+
+/** A folder and every folder nested under it. */
+export function folderTree(t: Tables, id: string): string[] {
+  const all = live(t.folders);
+  const out = [id];
+  for (let i = 0; i < out.length; i++) {
+    for (const f of all) if ((f.parentId ?? null) === out[i]) out.push(f.id);
+  }
+  return out;
+}
+
+/** "Việc nhà / Hoá đơn" — where a folder sits, for a reader with no tree view. */
+export function folderPath(t: Tables, f: Folder): string {
+  const all = live(t.folders);
+  const names = [f.name];
+  let cur = f;
+  for (let i = 0; i < 20 && cur.parentId; i++) {
+    const up = all.find((x) => x.id === cur.parentId);
+    if (!up) break;
+    names.unshift(up.name);
+    cur = up;
+  }
+  return names.join(' / ');
 }

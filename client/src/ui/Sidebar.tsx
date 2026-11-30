@@ -6,7 +6,7 @@ import {
 import { useData, useSettings } from '@/data/store';
 import { listStats, tasksForList, type ListRef } from '@/core/lists';
 import { addDays, formatDuration, today as todayKey } from '@/core/dates';
-import type { Folder, Project, SmartListId, Tag } from '@/core/types';
+import type { Folder, ID, Project, SmartListId, Tag } from '@/core/types';
 import { openList, useUI } from '@/app/ui';
 import { reorder, updateProject, updateTask, updateFolder } from '@/data/actions';
 import { t, type Key } from '@/i18n';
@@ -34,7 +34,7 @@ const ORDER: SmartListId[] = ['today', 'tomorrow', 'week', 'next7', 'overdue', '
 
 const sameList = (a: ListRef, b: ListRef) => a.kind === b.kind && (a.kind === 'search' || (a as { id: string }).id === (b as { id: string }).id);
 
-type Dialog = { kind: 'project'; project?: Project; folderId?: string | null } | { kind: 'tag'; tag?: Tag } | { kind: 'folder'; folder?: Folder } | null;
+type Dialog = { kind: 'project'; project?: Project; folderId?: string | null } | { kind: 'tag'; tag?: Tag } | { kind: 'folder'; folder?: Folder; parentId?: ID | null } | null;
 
 export function Sidebar() {
   const tasks = useData((s) => s.tasks);
@@ -165,6 +165,49 @@ export function Sidebar() {
     />
   );
 
+  const childFolders = (parent: string | null) => folders.filter((f) => (f.parentId ?? null) === parent);
+  /** Top level, plus any folder orphaned by a parent that is gone. */
+  const rootFolders = folders.filter((f) => !f.parentId || !foldersMap[f.parentId] || foldersMap[f.parentId].deleted);
+
+  const folderNode = (f: Folder): ReactNode => {
+    const subs = childFolders(f.id);
+    const children = projects.filter((p) => p.folderId === f.id);
+    return (
+      <div key={f.id}>
+        <div
+          className={'nav-item' + (dragOver === 'f' + f.id ? ' drop-target' : '')}
+          onClick={() => void updateFolder(f.id, { collapsed: !f.collapsed })}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setDialog({ kind: 'folder', folder: f });
+          }}
+          {...dropProps('f' + f.id, (e) => onProjectDrop(e, null, f.id))}
+        >
+          {f.collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+          <FolderIcon size={16} color="var(--text-2)" />
+          <span className="label">{f.name}</span>
+          <button className="icon-btn more" style={{ width: 26, height: 26 }} onClick={(e) => { e.stopPropagation(); setDialog({ kind: 'folder', parentId: f.id }); }} aria-label={t('folder_new_sub')} title={t('folder_new_sub')}>
+            <FolderPlus size={15} />
+          </button>
+          <button className="icon-btn more" style={{ width: 26, height: 26 }} onClick={(e) => { e.stopPropagation(); setDialog({ kind: 'folder', folder: f }); }} aria-label={t('edit_folder')}>
+            <MoreHorizontal size={16} />
+          </button>
+        </div>
+        {!f.collapsed && (
+          <div className="folder-children">
+            {subs.map(folderNode)}
+            {children.map(projectItem)}
+            {!children.length && !subs.length && (
+              <div className="nav-item muted small" onClick={() => setDialog({ kind: 'project', folderId: f.id })}>
+                <Plus size={14} /> {t('folder_empty')}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const visibleSmart = ORDER.filter((id) => st.visibleSmartLists.includes(id));
   const looseProjects = projects.filter((p) => !p.folderId || !foldersMap[p.folderId] || foldersMap[p.folderId].deleted);
 
@@ -198,39 +241,7 @@ export function Sidebar() {
         ))}
         <div className="nav-sep" />
         {looseProjects.filter((p) => p.isDefault).map(projectItem)}
-        {folders.map((f) => {
-          const children = projects.filter((p) => p.folderId === f.id);
-          return (
-            <div key={f.id}>
-              <div
-                className={'nav-item' + (dragOver === 'f' + f.id ? ' drop-target' : '')}
-                onClick={() => void updateFolder(f.id, { collapsed: !f.collapsed })}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setDialog({ kind: 'folder', folder: f });
-                }}
-                {...dropProps('f' + f.id, (e) => onProjectDrop(e, null, f.id))}
-              >
-                {f.collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-                <FolderIcon size={16} color="var(--text-2)" />
-                <span className="label">{f.name}</span>
-                <button className="icon-btn more" style={{ width: 26, height: 26 }} onClick={(e) => { e.stopPropagation(); setDialog({ kind: 'folder', folder: f }); }} aria-label="edit folder">
-                  <MoreHorizontal size={16} />
-                </button>
-              </div>
-              {!f.collapsed && (
-                <div className="folder-children">
-                  {children.map(projectItem)}
-                  {!children.length && (
-                    <div className="nav-item muted small" onClick={() => setDialog({ kind: 'project', folderId: f.id })}>
-                      <Plus size={14} /> {t('folder_empty')}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {rootFolders.map(folderNode)}
         {looseProjects.filter((p) => !p.isDefault).map(projectItem)}
         {tags.length > 0 && (
           <>
@@ -276,7 +287,7 @@ export function Sidebar() {
       )}
       {dialog?.kind === 'project' && <ProjectDialog project={dialog.project} folderId={dialog.folderId} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'tag' && <TagDialog tag={dialog.tag} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'folder' && <FolderDialog folder={dialog.folder} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'folder' && <FolderDialog folder={dialog.folder} parentId={dialog.parentId} onClose={() => setDialog(null)} />}
     </>
   );
 }

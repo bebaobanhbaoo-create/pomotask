@@ -10,6 +10,13 @@ export interface SyncMeta {
   updatedAt: number;
   /** Tombstone; record is hidden but kept to propagate deletion. */
   deleted: boolean;
+  /**
+   * When it went to the trash. While this is set the record can still be
+   * restored; emptying the trash clears it and the tombstone becomes final.
+   */
+  deletedAt?: number | null;
+  /** Everything removed by one action shares this, so it comes back together. */
+  deleteGroup?: string | null;
   /** 1 = changed locally, not yet pushed. Numeric so it can be indexed. */
   dirty: 0 | 1;
   /** Per-field change times for field-level merging (see core/merge.ts). */
@@ -22,6 +29,8 @@ export interface Folder extends SyncMeta {
   name: string;
   order: number;
   collapsed: boolean;
+  /** Folders nest: null is top level. */
+  parentId?: ID | null;
 }
 
 export interface Project extends SyncMeta {

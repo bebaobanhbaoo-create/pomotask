@@ -8,6 +8,7 @@
  * never produce.
  */
 import { nextOccurrence } from '../../client/src/core/repeat';
+import { TRASH_DAYS, byEntity, trashEntries } from '../../client/src/core/trash';
 import { SETTINGS_ID, type Folder, type Project, type Settings, type Subtask, type Tag, type Task } from '../../client/src/core/types';
 import {
   TZ_NAME,
@@ -16,6 +17,8 @@ import {
   findFolder,
   findProject,
   findTag,
+  folderPath,
+  folderTree,
   live,
   loadTables,
   meta,
@@ -23,10 +26,16 @@ import {
   planFor,
   projectName,
   stamp,
+  purge,
   today,
   tombstone,
+  untomb,
   writeAll,
+  type Entity,
+  type Synced,
+  type Tables,
 } from './mcp-data';
+import { uuid } from './crypto';
 import type { Env } from './app';
 
 export interface ToolDef {
@@ -367,7 +376,7 @@ const taskTools: ToolDef[] = [
           spawned.push({ ...task, ...meta(now), dueDate: nextOccurrence(task.repeat, task.dueDate ?? today()), isToday: false, createdAt: now, reminderAt: null });
         }
       }
-      const dead = cascadeTasks(t, found.map((x) => x.id), now);
+      const dead = cascadeTasks(t, found.map((x) => x.id), now);  // one trash entry for the lot
       await writeAll(env, uid, { tasks: [...dead.tasks, ...spawned], subtasks: dead.subtasks, pomodoros: dead.pomodoros });
       return { ok: true, deleted: found.map((x) => x.name), nextOccurrences: spawned.map((x) => x.dueDate) };
     },
@@ -441,11 +450,17 @@ const structureTools: ToolDef[] = [
             name: projectName(p),
             color: p.color,
             folder: folders.find((f) => f.id === p.folderId)?.name ?? null,
+            folderPath: (() => {
+              const f = folders.find((x) => x.id === p.folderId);
+              return f ? folderPath(t, f) : null;
+            })(),
             isDefault: p.isDefault,
             hidden: p.hidden,
             openTasks: open.filter((x) => x.projectId === p.id).length,
           })),
-        folders: folders.sort((x, y) => x.order - y.order).map((f) => ({ id: f.id, name: f.name })),
+        folders: folders
+          .sort((x, y) => x.order - y.order)
+          .map((f) => ({ id: f.id, name: f.name, parent: folders.find((p) => p.id === f.parentId)?.name ?? null, path: folderPath(t, f) })),
         tags: live(t.tags).map((x) => ({ id: x.id, name: x.name, color: x.color, tasks: open.filter((o) => o.tagIds.includes(x.id)).length })),
       };
     },
@@ -499,8 +514,9 @@ const structureTools: ToolDef[] = [
       if (action === 'delete') {
         if (projects.length <= 1) return fail('this is the only project; the app always keeps one');
         const now = Date.now();
-        const dead = cascadeTasks(t, live(t.tasks).filter((x) => x.projectId === p.id).map((x) => x.id), now);
-        const out: Project[] = [tombstone(p, now)];
+        const group = uuid();
+        const dead = cascadeTasks(t, live(t.tasks).filter((x) => x.projectId === p.id).map((x) => x.id), now, group);
+        const out: Project[] = [tombstone(p, now, group)];
         if (p.isDefault) {
           // The inbox must keep existing: hand the role to the next project.
           const next = projects.filter((x) => x.id !== p.id).sort((x, y) => x.order - y.order)[0];
@@ -531,8 +547,17 @@ const structureTools: ToolDef[] = [
   {
     name: 'manage_folder',
     title: 'Quản lý thư mục',
-    description: 'Create, rename or delete a folder. Deleting a folder keeps its projects — they simply leave the folder.',
-    inputSchema: obj({ action: enumOf(['create', 'rename', 'delete'], 'What to do'), name: str('Folder name'), newName: str('New name, for "rename"') }, ['action', 'name']),
+    description:
+      'Create, rename, move or delete a folder. A folder can sit inside another one. Deleting takes everything inside with it — nested folders, their projects and those projects’ tasks — all to the trash, where one restore brings the branch back.',
+    inputSchema: obj(
+      {
+        action: enumOf(['create', 'rename', 'move', 'delete'], 'What to do'),
+        name: str('Folder name'),
+        newName: str('New name, for "rename"'),
+        parent: str('Name of the folder it goes inside, for "create" and "move". Empty string moves it to the top level.'),
+      },
+      ['action', 'name'],
+    ),
     readOnly: false,
     destructive: true,
     run: async (a, env, uid) => {
@@ -541,23 +566,67 @@ const structureTools: ToolDef[] = [
       const name = asString(a.name);
       if (!name) return fail('name is required');
       const found = findFolder(t, name);
+      /** Resolve the `parent` argument: undefined means "leave it alone", '' means the top level. */
+      const parentOf = (): { id: string | null } | { error: string } => {
+        if (a.parent === undefined) return { id: null };
+        const pn = asString(a.parent);
+        if (!pn) return { id: null };
+        const p = findFolder(t, pn);
+        return p ? { id: p.id } : { error: `no folder named "${pn}"` };
+      };
+
       if (action === 'create') {
         if (found) return fail('a folder with that name already exists');
-        const f: Folder = { ...meta(), name, order: Math.max(0, ...live(t.folders).map((x) => x.order)) + 1, collapsed: false };
+        const parent = parentOf();
+        if ('error' in parent) return fail(parent.error);
+        const siblings = live(t.folders).filter((x) => (x.parentId ?? null) === parent.id);
+        const f: Folder = { ...meta(), name, order: Math.max(0, ...siblings.map((x) => x.order)) + 1, collapsed: false, parentId: parent.id };
         await writeAll(env, uid, { folders: [f] });
-        return { ok: true, id: f.id, name };
+        return { ok: true, id: f.id, name, parent: parent.id ? live(t.folders).find((x) => x.id === parent.id)?.name ?? null : null };
       }
+
       if (!found) return fail('folder not found');
+
       if (action === 'rename') {
         const newName = asString(a.newName);
         if (!newName) return fail('newName is required');
         await writeAll(env, uid, { folders: [stamp({ ...found, name: newName })] });
         return { ok: true, name: newName };
       }
+
+      if (action === 'move') {
+        const parent = parentOf();
+        if ('error' in parent) return fail(parent.error);
+        // A folder cannot end up inside itself.
+        if (parent.id && folderTree(t, found.id).includes(parent.id)) return fail('a folder cannot move inside itself or one of its own subfolders');
+        const moved = stamp({ ...found, parentId: parent.id });
+        await writeAll(env, uid, { folders: [moved] });
+        return { ok: true, name: found.name, parent: parent.id ? live(t.folders).find((x) => x.id === parent.id)?.name ?? null : null };
+      }
+
+      // Delete: the folder, its subfolders, their projects, and those projects' tasks.
       const now = Date.now();
-      const freed = live(t.projects).filter((p) => p.folderId === found.id).map((p) => stamp({ ...p, folderId: null }, now));
-      await writeAll(env, uid, { projects: freed, folders: [tombstone(found, now)] });
-      return { ok: true, deleted: found.name, projectsFreed: freed.length };
+      const ids = folderTree(t, found.id);
+      const projects = live(t.projects).filter((p) => p.folderId && ids.includes(p.folderId));
+      if (projects.length && live(t.projects).length <= projects.length) return fail('that would delete every project; the app always keeps one');
+      const group = uuid();
+      const dead = cascadeTasks(t, live(t.tasks).filter((x) => projects.some((p) => p.id === x.projectId)).map((x) => x.id), now, group);
+      const out: Project[] = projects.map((p) => tombstone(p, now, group));
+      if (projects.some((p) => p.isDefault)) {
+        // The inbox must keep existing: hand the role to a surviving project.
+        const next = live(t.projects).filter((p) => !projects.some((x) => x.id === p.id)).sort((x, y) => x.order - y.order)[0];
+        if (next) out.push(stamp({ ...next, isDefault: true }, now));
+      }
+      const folders = live(t.folders).filter((f) => ids.includes(f.id)).map((f) => tombstone(f, now, group));
+      await writeAll(env, uid, { tasks: dead.tasks, subtasks: dead.subtasks, pomodoros: dead.pomodoros, projects: out, folders });
+      return {
+        ok: true,
+        deleted: found.name,
+        foldersDeleted: folders.length,
+        projectsDeleted: projects.length,
+        tasksDeleted: dead.tasks.length,
+        trash: `Everything above is in the trash for ${TRASH_DAYS} days; restore it with restore_trash.`,
+      };
     },
   },
   {
@@ -714,6 +783,76 @@ const settingsTools: ToolDef[] = [
   },
 ];
 
-export const TOOLS: ToolDef[] = [...readTools, ...taskTools, ...structureTools, ...settingsTools];
+
+/** The trash: what was deleted lately, putting it back, and clearing it out. */
+const trashTools: ToolDef[] = [
+  {
+    name: 'list_trash',
+    title: 'Xem thùng rác',
+    description: `Everything deleted in the last ${TRASH_DAYS} days, one entry per deletion — a folder deleted with its projects and tasks is one entry. Use the entry id with restore_trash.`,
+    inputSchema: obj({}),
+    readOnly: true,
+    run: async (_a, env, uid) => {
+      const t = await loadTables(env, uid);
+      const entries = trashEntries(tablesForTrash(t));
+      return {
+        days: TRASH_DAYS,
+        entries: entries.map((e) => ({
+          id: e.group,
+          name: e.head.name || e.head.entity,
+          kind: e.head.entity,
+          deletedAt: new Date(e.at).toISOString(),
+          contains: e.counts,
+        })),
+      };
+    },
+  },
+  {
+    name: 'restore_trash',
+    title: 'Khôi phục',
+    description: 'Put one trash entry back, with everything that was deleted alongside it. The id comes from list_trash.',
+    inputSchema: obj({ id: str('Trash entry id from list_trash') }, ['id']),
+    readOnly: false,
+    run: async (a, env, uid) => {
+      const t = await loadTables(env, uid);
+      const entry = trashEntries(tablesForTrash(t)).find((e) => e.group === asString(a.id));
+      if (!entry) return fail('no such trash entry');
+      await writeAll(env, uid, pickRecords(t, byEntity(entry), untomb));
+      return { ok: true, restored: entry.head.name || entry.head.entity, counts: entry.counts };
+    },
+  },
+  {
+    name: 'empty_trash',
+    title: 'Dọn thùng rác',
+    description: 'Give up on recovering what is in the trash. The records stay deleted on every device; they simply stop being restorable. Ask the user first.',
+    inputSchema: obj({ id: str('One entry to clear, from list_trash. Leave it out to clear the lot.') }),
+    readOnly: false,
+    destructive: true,
+    run: async (a, env, uid) => {
+      const t = await loadTables(env, uid);
+      const id = asString(a.id);
+      const entries = trashEntries(tablesForTrash(t)).filter((e) => !id || e.group === id);
+      if (!entries.length) return fail(id ? 'no such trash entry' : 'the trash is already empty');
+      for (const e of entries) await writeAll(env, uid, pickRecords(t, byEntity(e), purge));
+      return { ok: true, cleared: entries.length };
+    },
+  },
+];
+
+const tablesForTrash = (t: Tables) => ({ folders: t.folders, projects: t.projects, tasks: t.tasks, subtasks: t.subtasks, tags: t.tags, pomodoros: t.pomodoros });
+
+/** The records an entry names, run through `f` (restore or purge). */
+function pickRecords(t: Tables, ids: Partial<Record<string, string[]>>, f: (r: Synced, now?: number) => Synced): Partial<Record<Entity, Synced[]>> {
+  const now = Date.now();
+  const out: Partial<Record<Entity, Synced[]>> = {};
+  for (const [entity, list] of Object.entries(ids)) {
+    const rows = (t as unknown as Record<string, Synced[]>)[entity];
+    if (!rows || !list) continue;
+    out[entity as Entity] = rows.filter((r) => list.includes(r.id)).map((r) => f(r, now));
+  }
+  return out;
+}
+
+export const TOOLS: ToolDef[] = [...readTools, ...taskTools, ...structureTools, ...trashTools, ...settingsTools];
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 export const EDITABLE_SETTINGS = Object.keys(EDITABLE);

@@ -4,7 +4,7 @@ import { nextOccurrence } from '@/core/repeat';
 import type { DayKey, Folder, ID, Pomodoro, Priority, Project, RepeatRule, Subtask, Tag, Task } from '@/core/types';
 import { PROJECT_COLORS } from './defaults';
 import { uuid } from './id';
-import { patch, put, remove, settings, useData } from './store';
+import { newDeleteGroup, patch, purgeIn, put, remove, removeIn, restoreIn, settings, useData } from './store';
 
 const meta = () => ({ id: uuid(), updatedAt: 0, deleted: false, dirty: 1 as const });
 const live = <T extends { deleted: boolean }>(m: Record<string, T>) => Object.values(m).filter((x) => !x.deleted);
@@ -37,10 +37,11 @@ export const updateProject = (id: ID, changes: Partial<Project>) => patch('proje
 export async function deleteProject(id: ID): Promise<boolean> {
   const s = useData.getState();
   if (live(s.projects).length <= 1) return false;
+  const group = newDeleteGroup();
   const taskIds = live(s.tasks).filter((t) => t.projectId === id).map((t) => t.id);
-  await deleteTasksCascade(taskIds);
+  await deleteTasksCascade(taskIds, group);
   const wasDefault = s.projects[id]?.isDefault;
-  await remove('projects', id);
+  await removeIn('projects', group, [id]);
   if (wasDefault) {
     const next = live(useData.getState().projects).sort((a, b) => a.order - b.order)[0];
     if (next) await patch('projects', next.id, { isDefault: true });
@@ -48,19 +49,53 @@ export async function deleteProject(id: ID): Promise<boolean> {
   return true;
 }
 
-export async function createFolder(name: string): Promise<Folder> {
-  const fs = live(useData.getState().folders);
-  const f: Folder = { ...meta(), name: name.trim(), order: Math.max(0, ...fs.map((x) => x.order)) + 1, collapsed: false };
+export async function createFolder(name: string, parentId: ID | null = null): Promise<Folder> {
+  const fs = live(useData.getState().folders).filter((x) => (x.parentId ?? null) === parentId);
+  const f: Folder = { ...meta(), name: name.trim(), order: Math.max(0, ...fs.map((x) => x.order)) + 1, collapsed: false, parentId };
   await put('folders', f);
   return f;
 }
 
+/** A folder and every folder nested under it. */
+export function folderTreeIds(id: ID): ID[] {
+  const all = live(useData.getState().folders);
+  const out = [id];
+  for (let i = 0; i < out.length; i++) {
+    for (const f of all) if ((f.parentId ?? null) === out[i]) out.push(f.id);
+  }
+  return out;
+}
+
+/** Would moving `id` under `into` make a loop? */
+export function wouldLoop(id: ID, into: ID | null): boolean {
+  if (!into) return false;
+  return folderTreeIds(id).includes(into);
+}
+
 export const updateFolder = (id: ID, changes: Partial<Folder>) => patch('folders', id, changes);
 
-export async function deleteFolder(id: ID) {
-  const ps = live(useData.getState().projects).filter((p) => p.folderId === id);
-  await put('projects', ...ps.map((p) => ({ ...p, folderId: null })));
-  await remove('folders', id);
+/**
+ * Deleting a folder takes everything inside it: nested folders, their projects
+ * and those projects' tasks. It all goes to the trash under one group, so a
+ * single Restore brings the whole branch back.
+ */
+export async function deleteFolder(id: ID): Promise<{ folders: number; projects: number; tasks: number } | null> {
+  const s = useData.getState();
+  const folderIds = folderTreeIds(id);
+  const projects = live(s.projects).filter((p) => p.folderId && folderIds.includes(p.folderId));
+  // The app always keeps one project; refuse rather than empty the account.
+  if (projects.length && live(s.projects).length <= projects.length) return null;
+  const group = newDeleteGroup();
+  const taskIds = live(s.tasks).filter((t) => projects.some((p) => p.id === t.projectId)).map((t) => t.id);
+  await deleteTasksCascade(taskIds, group);
+  await removeIn('projects', group, projects.map((p) => p.id));
+  await removeIn('folders', group, folderIds);
+  const wasDefault = projects.some((p) => p.isDefault);
+  if (wasDefault) {
+    const next = live(useData.getState().projects).sort((a, b) => a.order - b.order)[0];
+    if (next) await patch('projects', next.id, { isDefault: true });
+  }
+  return { folders: folderIds.length, projects: projects.length, tasks: taskIds.length };
 }
 
 export async function createTag(name: string, color?: string): Promise<Tag> {
@@ -177,21 +212,24 @@ export async function uncompleteTask(id: ID) {
   await patch('tasks', id, { completed: false, completedAt: null });
 }
 
-async function deleteTasksCascade(ids: ID[]) {
+async function deleteTasksCascade(ids: ID[], group = newDeleteGroup()) {
   if (!ids.length) return;
   const s = useData.getState();
   const set = new Set(ids);
   const subs = live(s.subtasks).filter((x) => set.has(x.taskId)).map((x) => x.id);
   const pomos = live(s.pomodoros).filter((p) => p.taskId && set.has(p.taskId)).map((p) => p.id);
-  await remove('subtasks', ...subs);
-  await remove('pomodoros', ...pomos);
-  await remove('tasks', ...ids);
+  await removeIn('subtasks', group, subs);
+  await removeIn('pomodoros', group, pomos);
+  await removeIn('tasks', group, ids);
 }
 
 /**
  * Delete a task. For repeating tasks, mode 'current' deletes this occurrence
  * and generates the next one; 'series' deletes it with no successor.
  */
+export const purgeRecords = purgeIn;
+export const restoreRecords = restoreIn;
+
 export async function deleteTask(id: ID, mode: 'current' | 'series' = 'series') {
   const t = useData.getState().tasks[id];
   if (!t) return;

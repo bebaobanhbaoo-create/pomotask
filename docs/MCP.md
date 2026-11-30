@@ -44,7 +44,7 @@ ChatGPT đã đổi giao diện trong năm 2026 nên đường đi tuỳ bản b
 |---|---|
 | `get_context` | Việc đang mở, quá hạn, đến hạn hôm nay, dự án, thư mục, nhãn, thống kê tập trung, cài đặt |
 | `list_tasks` | Lọc theo dự án, nhãn, ngày, quá hạn, tìm theo chữ; trả kèm id |
-| `list_structure` | Dự án (kèm thư mục, màu, số việc đang mở), thư mục, nhãn, kèm id |
+| `list_structure` | Dự án (kèm thư mục, đường dẫn thư mục, màu, số việc đang mở), cây thư mục, nhãn, kèm id |
 | `get_settings` | Toàn bộ cài đặt, kèm danh sách mục sửa được |
 
 **Nhiệm vụ**
@@ -63,9 +63,17 @@ ChatGPT đã đổi giao diện trong năm 2026 nên đường đi tuỳ bản b
 | Công cụ | Việc |
 |---|---|
 | `manage_project` | Tạo, đổi tên, đổi màu, chuyển thư mục, đánh dấu hoàn thành (ẩn), khôi phục, xoá |
-| `manage_folder` | Tạo, đổi tên, xoá |
+| `manage_folder` | Tạo (có thể đặt trong thư mục khác), đổi tên, chuyển sang thư mục khác, xoá |
 | `manage_tag` | Tạo, đổi tên, đổi màu, xoá |
 | `reorder` | Sắp lại thứ tự dự án, thư mục hoặc nhãn |
+
+**Thùng rác**
+
+| Công cụ | Việc |
+|---|---|
+| `list_trash` | Những thứ đã xoá trong 30 ngày, mỗi lần xoá là một mục |
+| `restore_trash` | Khôi phục một mục, kèm mọi thứ bị xoá cùng nó |
+| `empty_trash` | Bỏ hẳn một mục hoặc dọn sạch; sau đó không lấy lại được |
 
 **Cài đặt**
 
@@ -81,7 +89,9 @@ Cài đặt riêng của từng máy (taskbar Windows, khởi động cùng máy
 - **Khoá chỉ lưu dạng băm.** Lộ cơ sở dữ liệu cũng không dùng lại được khoá.
 - **Thu hồi bất cứ lúc nào** trong Cài đặt. Tối đa 5 khoá một tài khoản.
 - **Kế hoạch do AI gửi đi qua đúng bộ kiểm tra của phần nhập JSON**: sai định dạng thì bị bỏ qua và báo lỗi, không ghi nửa vời.
-- **Xoá đi kèm đúng như trong app**: xoá dự án thì mất luôn việc bên trong, xoá thư mục thì dự án chỉ rời thư mục, xoá nhãn thì việc vẫn còn. Dự án cuối cùng không xoá được, giống hệt app.
+- **Xoá đi kèm đúng như trong app**: xoá dự án thì mất luôn việc bên trong, **xoá thư mục thì mất cả thư mục con, dự án trong đó và việc của những dự án đó**, xoá nhãn thì việc vẫn còn. Dự án cuối cùng không xoá được, giống hệt app.
+- **Xoá là vào thùng rác**, giữ 30 ngày. Mỗi lần xoá là một mục, nên khôi phục một lần là cả nhánh quay lại. Dọn thùng rác thì máy nào cũng vẫn biết là đã xoá, chỉ là không lấy lại được nữa.
+- **Thư mục lồng nhau** được; một thư mục không thể chuyển vào chính nó hay vào thư mục con của nó.
 - **Không nhân bản.** Việc trùng tên + dự án + ngày với một việc đang mở sẽ được cập nhật chứ không tạo mới, nên gửi lại cùng một kế hoạch vẫn an toàn.
 - Mỗi lần gọi tạo tối đa **60 việc**.
 - **Giờ tính theo Asia/Ho_Chi_Minh**, không theo giờ máy chủ. Máy chủ chạy giờ UTC nên nếu không quy đổi, "hôm nay" và "09:00" sẽ lệch 7 tiếng.

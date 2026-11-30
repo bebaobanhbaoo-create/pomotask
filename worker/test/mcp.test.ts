@@ -279,16 +279,63 @@ describe('full control over tasks, structure and settings', () => {
     expect((await data('list_tasks', { search: 'Việc lặp' })).count).toBe(0);
   });
 
-  it('deleting a tag keeps the tasks, deleting a folder keeps the projects', async () => {
+  it('deleting a tag keeps the tasks', async () => {
     await data('create_tasks', { tasks: [{ title: 'Có nhãn', tags: ['Gấp'] }] });
     const before = (await data('list_tasks', {})).count;
     expect((await data('manage_tag', { action: 'delete', name: 'Gấp' })).ok).toBe(true);
     expect((await data('list_tasks', {})).count).toBe(before);
     expect((await data('list_tasks', { tag: 'Gấp' })).count).toBe(0);
+  });
 
-    const freed = await data('manage_folder', { action: 'delete', name: 'Việc công ty' });
-    expect(freed.projectsFreed).toBe(1);
-    expect((await data('list_structure')).projects.find((x: any) => x.name === 'Dự án A').folder).toBe(null);
+  it('nests folders, and refuses a loop', async () => {
+    expect((await data('manage_folder', { action: 'create', name: 'Con', parent: 'Việc công ty' })).parent).toBe('Việc công ty');
+    const sub = (await data('list_structure')).folders.find((f: any) => f.name === 'Con');
+    expect(sub.parent).toBe('Việc công ty');
+    expect(sub.path).toBe('Việc công ty / Con');
+    const loop = await data('manage_folder', { action: 'move', name: 'Việc công ty', parent: 'Con' });
+    expect(loop.error ?? loop.isError ?? JSON.stringify(loop)).toMatch(/inside itself/);
+    expect((await data('manage_folder', { action: 'move', name: 'Con', parent: '' })).parent).toBe(null);
+  });
+
+  it('deleting a folder takes its subfolders, projects and tasks to the trash', async () => {
+    await data('manage_folder', { action: 'create', name: 'Kho A' });
+    await data('manage_folder', { action: 'create', name: 'Kho B', parent: 'Kho A' });
+    await data('manage_project', { action: 'create', name: 'Dự án trong kho', folder: 'Kho B' });
+    await data('create_tasks', { tasks: [{ title: 'Việc sâu bên trong', project: 'Dự án trong kho' }] });
+
+    const gone = await data('manage_folder', { action: 'delete', name: 'Kho A' });
+    expect(gone.foldersDeleted).toBe(2);
+    expect(gone.projectsDeleted).toBe(1);
+    expect(gone.tasksDeleted).toBe(1);
+    const after = await data('list_structure');
+    expect(after.folders.find((f: any) => f.name === 'Kho B')).toBeUndefined();
+    expect(after.projects.find((x: any) => x.name === 'Dự án trong kho')).toBeUndefined();
+    expect((await data('list_tasks', { search: 'Việc sâu bên trong' })).count).toBe(0);
+
+    // One deletion, one trash entry — and one restore brings the whole branch back.
+    const entry = (await data('list_trash', {})).entries.find((e: any) => e.name === 'Kho A');
+    expect(entry.contains.folders).toBe(2);
+    expect((await data('restore_trash', { id: entry.id })).ok).toBe(true);
+    const back = await data('list_structure');
+    expect(back.folders.find((f: any) => f.name === 'Kho B').path).toBe('Kho A / Kho B');
+    expect(back.projects.find((x: any) => x.name === 'Dự án trong kho').folderPath).toBe('Kho A / Kho B');
+    expect((await data('list_tasks', { search: 'Việc sâu bên trong' })).count).toBe(1);
+
+    // Clear it away again so the rest of the suite sees the world it expects.
+    const again = await data('manage_folder', { action: 'delete', name: 'Kho A' });
+    expect(again.ok).toBe(true);
+    await data('empty_trash', {});
+  });
+
+  it('empties the trash, and what is emptied cannot come back', async () => {
+    await data('create_tasks', { tasks: [{ title: 'Sẽ mất hẳn' }] });
+    const id = (await data('list_tasks', { search: 'Sẽ mất hẳn' })).tasks[0].id;
+    await data('delete_tasks', { ids: [id] });
+    const entry = (await data('list_trash', {})).entries.find((e: any) => e.name === 'Sẽ mất hẳn');
+    expect((await data('empty_trash', { id: entry.id })).cleared).toBe(1);
+    expect((await data('list_trash', {})).entries.find((e: any) => e.name === 'Sẽ mất hẳn')).toBeUndefined();
+    expect(JSON.stringify(await data('restore_trash', { id: entry.id }))).toMatch(/no such trash entry/);
+    expect((await data('list_tasks', { search: 'Sẽ mất hẳn' })).count).toBe(0);
   });
 
   it('deleting a project takes its tasks, and the last project cannot go', async () => {
