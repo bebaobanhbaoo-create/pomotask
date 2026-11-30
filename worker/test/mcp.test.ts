@@ -173,3 +173,25 @@ describe('MCP keys outside the Authorization header', () => {
     expect((await post('/mcp/pmt_wrong')).status).toBe(401);
   });
 });
+
+describe('reopening a task', () => {
+  it('turns a finished task back into an open one', async () => {
+    const token = (await api('/auth/register', { body: { email: 'reopen@x.io', password: 'secret1' } })).data.token;
+    const k = (await api('/connectors', { body: { name: 'c' }, token })).data.token;
+    const tool = async (name: string, args: unknown = {}) => {
+      const req = new Request('https://app.test/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${k}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+      });
+      return (JSON.parse(await (await handleMcp(req, env)).text()) as any).result;
+    };
+    await tool('create_tasks', { tasks: [{ title: 'Việc cần mở lại' }] });
+    const id = (await tool('list_tasks', {})).structuredContent.tasks[0].id;
+    await tool('complete_task', { id });
+    expect((await tool('list_tasks', {})).structuredContent.count).toBe(0);
+    expect((await tool('reopen_task', { id })).structuredContent.ok).toBe(true);
+    expect((await tool('list_tasks', {})).structuredContent.count).toBe(1);
+    expect((await tool('reopen_task', { id: 'nope' })).isError).toBe(true);
+  });
+});

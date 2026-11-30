@@ -79,6 +79,15 @@ export interface XDoc {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Dates and times here are the user's wall clock, which `dayKey` and friends
+ * read from the host. That is right in the apps and wrong on the server, which
+ * runs in UTC — so a caller there passes the account's offset and every
+ * timestamp is shifted by the difference before it is formatted or parsed.
+ */
+const hostOffsetMinutes = () => -new Date().getTimezoneOffset();
+export const tzShift = (tzOffsetMinutes?: number) => (tzOffsetMinutes === undefined ? 0 : (tzOffsetMinutes - hostOffsetMinutes()) * 60_000);
 /** Local "YYYY-MM-DDTHH:MM". */
 export function localDateTime(ms: number): string {
   const d = new Date(ms);
@@ -92,6 +101,8 @@ const hhmm = (ms: number) => {
 // ---------------------------------------------------------------- export
 
 export interface ExportInput {
+  /** The account's UTC offset in minutes; omit to use the host's own clock. */
+  tzOffsetMinutes?: number;
   projects: Project[];
   folders: Folder[];
   tags: Tag[];
@@ -104,7 +115,9 @@ export interface ExportInput {
 }
 
 export function buildExport(inp: ExportInput): XDoc {
-  const now = inp.now ?? Date.now();
+  const shift = tzShift(inp.tzOffsetMinutes);
+  const at = (ms: number) => ms + shift;
+  const now = (inp.now ?? Date.now()) + shift;
   const live = <T extends { deleted: boolean }>(xs: T[]) => xs.filter((x) => !x.deleted);
   const projects = live(inp.projects).sort((a, b) => a.order - b.order);
   const pName = (p: Project | undefined) => (p ? (p.isDefault && !p.name ? inp.defaultProjectName : p.name) : inp.defaultProjectName);
@@ -128,8 +141,8 @@ export function buildExport(inp: ExportInput): XDoc {
       if (t.priority) x.priority = PRIORITIES[t.priority];
       if (t.dueDate) x.due = t.dueDate;
       if (t.reminderAt) {
-        if (t.dueDate && dayKey(t.reminderAt) === t.dueDate) x.start = hhmm(t.reminderAt);
-        else x.reminder = localDateTime(t.reminderAt);
+        if (t.dueDate && dayKey(at(t.reminderAt)) === t.dueDate) x.start = hhmm(at(t.reminderAt));
+        else x.reminder = localDateTime(at(t.reminderAt));
       }
       if (t.estimatedPomodoros) x.pomodoros = t.estimatedPomodoros;
       if (t.pomodoroLength) x.pomodoroMinutes = t.pomodoroLength;
@@ -140,9 +153,9 @@ export function buildExport(inp: ExportInput): XDoc {
       if (t.isToday) x.today = true;
       if (t.completed) {
         x.done = true;
-        if (t.completedAt) x.completedAt = localDateTime(t.completedAt);
+        if (t.completedAt) x.completedAt = localDateTime(at(t.completedAt));
       }
-      x.createdAt = localDateTime(t.createdAt);
+      x.createdAt = localDateTime(at(t.createdAt));
       const f = focusByTask.get(t.id);
       if (f) x.focusMinutes = Math.round(f / 60);
       return x;
@@ -150,15 +163,15 @@ export function buildExport(inp: ExportInput): XDoc {
 
   const today = dayKey(now);
   const open = tasks.filter((t) => !t.completed);
-  const focusToday = pomos.filter((p) => dayKey(p.end) === today).reduce((a, p) => a + p.duration, 0);
+  const focusToday = pomos.filter((p) => dayKey(at(p.end)) === today).reduce((a, p) => a + p.duration, 0);
   const weekAgo = addDays(today, -6);
-  const focusWeek = pomos.filter((p) => dayKey(p.end) >= weekAgo).reduce((a, p) => a + p.duration, 0);
+  const focusWeek = pomos.filter((p) => dayKey(at(p.end)) >= weekAgo).reduce((a, p) => a + p.duration, 0);
 
   return {
     format: FORMAT,
     version: VERSION,
     exportedAt: localDateTime(now),
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: inp.tzOffsetMinutes === undefined ? Intl.DateTimeFormat().resolvedOptions().timeZone : `UTC${inp.tzOffsetMinutes >= 0 ? '+' : '-'}${Math.abs(inp.tzOffsetMinutes) / 60}`,
     about:
       'Pomotask export: to-do list + Pomodoro focus history. "tasks" are the user\'s tasks (done=true means completed). ' +
       '"due" is the due date, "start" the planned start time that day, "pomodoros" the estimate (1 pomodoro = settings.pomodoroMinutes). ' +
@@ -190,7 +203,7 @@ export function buildExport(inp: ExportInput): XDoc {
     focusSessions: pomos.map((p) => ({
       taskId: p.taskId,
       task: p.taskId ? (taskById.get(p.taskId)?.name ?? null) : null,
-      start: localDateTime(p.start),
+      start: localDateTime(at(p.start)),
       minutes: Math.round(p.duration / 60),
       type: p.kind === 'countdown' ? 'pomodoro' : 'stopwatch',
       manual: p.manual,
@@ -228,6 +241,8 @@ export interface ImportPlan {
 }
 
 export interface ImportState {
+  /** The account's UTC offset in minutes; omit to use the host's own clock. */
+  tzOffsetMinutes?: number;
   tasks: Task[];
   projects: Project[];
   tags: Tag[];
@@ -294,7 +309,8 @@ export function planImport(doc: unknown, state: ImportState): ImportPlan {
     plan.errors.push('Thiếu danh sách "tasks"');
     return plan;
   }
-  const today = todayKey(state.now);
+  const shift = tzShift(state.tzOffsetMinutes);
+  const today = todayKey((state.now ?? Date.now()) + shift);
   const norm = (s: string) => s.trim().toLowerCase();
   const pName = (p: Project) => (p.isDefault && !p.name ? state.defaultProjectName : p.name);
   const liveProjects = state.projects.filter((p) => !p.deleted);
@@ -360,13 +376,16 @@ export function planImport(doc: unknown, state: ImportState): ImportPlan {
     const effectiveDue = dueVal === undefined ? (existing?.dueDate ?? null) : dueVal;
     let reminderAt: number | null | undefined = reminder as number | null | undefined;
     const st = start as [number, number] | null | undefined;
+    // Times the plan gave as wall clock were parsed on the host's clock; move
+    // them onto the account's.
+    if (typeof reminderAt === 'number') reminderAt -= shift;
     if (reminderAt === undefined && st !== undefined) {
       if (st === null) reminderAt = null;
       else {
         const base = effectiveDue ?? today;
         const d = new Date(`${base}T00:00`);
         d.setHours(st[0], st[1], 0, 0);
-        reminderAt = d.getTime();
+        reminderAt = d.getTime() - shift;
       }
     }
     const subs = (raw.subtasks as (string | XSubtask)[] | undefined)?.map((s) => (typeof s === 'string' ? { title: s } : { title: s.title, done: !!s.done }));

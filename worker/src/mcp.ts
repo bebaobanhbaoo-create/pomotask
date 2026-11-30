@@ -9,7 +9,7 @@
  * Everything an assistant writes goes through the same validation the app's
  * JSON import uses, so a bad plan is rejected rather than half-applied.
  */
-import { buildExport, planImport, type TaskFields, type XDoc } from '../../client/src/core/exchange';
+import { buildExport, planImport, tzShift, type TaskFields, type XDoc } from '../../client/src/core/exchange';
 import type { DayKey, Folder, Pomodoro, Project, Settings, Subtask, Tag, Task } from '../../client/src/core/types';
 import { b64url, randomBytes, sha256Hex, uuid } from './crypto';
 import type { Env } from './app';
@@ -19,6 +19,14 @@ const SERVER_NAME = 'pomotask';
 const SERVER_VERSION = '1.0.0';
 /** Tasks a single call may create, so a runaway plan cannot flood the account. */
 const MAX_TASKS_PER_CALL = 60;
+/**
+ * The account's wall clock. The worker runs in UTC, so without this a plan
+ * saying "today" or "09:00" would land on the wrong day and seven hours late.
+ */
+const TZ_OFFSET_MINUTES = 7 * 60;
+const TZ_NAME = 'Asia/Ho_Chi_Minh';
+/** Now, as the account's calendar sees it. */
+const localNow = () => Date.now() + tzShift(TZ_OFFSET_MINUTES);
 
 // ---------------------------------------------------------------- storage
 
@@ -135,6 +143,7 @@ function exportDoc(t: Tables): XDoc {
     pomodoros: t.pomodoros,
     settings: (t.settings[0] ?? {}) as Settings,
     defaultProjectName: DEFAULT_PROJECT,
+    tzOffsetMinutes: TZ_OFFSET_MINUTES,
   });
 }
 
@@ -175,8 +184,8 @@ const TOOLS: ToolDef[] = [
       const t = await loadTables(env, uid);
       const doc = exportDoc(t);
       return {
-        today: dayKey(Date.now()),
-        timezone: 'Asia/Ho_Chi_Minh',
+        today: dayKey(localNow()),
+        timezone: TZ_NAME,
         settings: doc.settings,
         summary: doc.summary,
         projects: doc.projects,
@@ -229,7 +238,7 @@ const TOOLS: ToolDef[] = [
     name: 'create_tasks',
     title: 'Tạo nhiệm vụ',
     description:
-      'Add or update tasks from a plan, in the Pomotask JSON format. Projects and tags named here are created when missing. A task that matches an existing open one by title + project + due date is updated instead of duplicated, so re-sending a plan is safe.',
+      'Add or update tasks from a plan, in the Pomotask JSON format. Projects and tags named here are created when missing. To change an existing task, include its "id" (from list_tasks or get_context) and only the fields you want changed. Without an id, a task matching an open one by title + project + due date is updated rather than duplicated, so re-sending a plan is safe.',
     inputSchema: obj(
       {
         tasks: {
@@ -247,7 +256,7 @@ const TOOLS: ToolDef[] = [
       if (!items.length) return { error: 'tasks is empty' };
       if (items.length > MAX_TASKS_PER_CALL) return { error: `at most ${MAX_TASKS_PER_CALL} tasks per call` };
       const t = await loadTables(env, uid);
-      const plan = planImport({ tasks: items }, { tasks: t.tasks, projects: t.projects, tags: t.tags, defaultProjectName: DEFAULT_PROJECT });
+      const plan = planImport({ tasks: items }, { tasks: t.tasks, projects: t.projects, tags: t.tags, defaultProjectName: DEFAULT_PROJECT, tzOffsetMinutes: TZ_OFFSET_MINUTES });
       if (!plan.ops.length) return { applied: false, created: 0, updated: 0, newProjects: [], newTags: [], skipped: plan.errors, tasks: [] };
 
       const now = Date.now();
@@ -328,6 +337,22 @@ const TOOLS: ToolDef[] = [
         skipped: plan.errors,
         tasks: tasksOut.map((x) => ({ id: x.id, title: x.name, due: x.dueDate })),
       };
+    },
+  },
+  {
+    name: 'reopen_task',
+    title: 'Mở lại nhiệm vụ',
+    description: 'Mark a finished task unfinished again, by its id.',
+    inputSchema: obj({ id: str('Task id') }, ['id']),
+    readOnly: false,
+    run: async (a, env, uid) => {
+      const t = await loadTables(env, uid);
+      const task = t.tasks.find((x) => x.id === a.id && !x.deleted);
+      if (!task) return { error: 'task not found' };
+      const now = Date.now();
+      const next: Task = { ...task, completed: false, completedAt: null, updatedAt: now, dirty: 0 };
+      await writeRecords(env, uid, 'tasks', [next]);
+      return { ok: true, title: next.name };
     },
   },
   {

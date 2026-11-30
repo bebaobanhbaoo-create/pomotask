@@ -41,8 +41,9 @@ ChatGPT đã đổi giao diện trong năm 2026 nên đường đi tuỳ bản b
 | `get_context` | Tóm tắt: việc đang mở, quá hạn, đến hạn hôm nay, dự án, nhãn, thống kê tập trung, cài đặt đồng hồ | Đọc |
 | `list_tasks` | Liệt kê việc theo dự án, theo ngày, có kèm việc đã xong hay không | Đọc |
 | `list_projects` | Danh sách dự án và nhãn, kèm số việc đang mở | Đọc |
-| `create_tasks` | Tạo hoặc cập nhật việc từ một kế hoạch | Ghi |
+| `create_tasks` | Tạo việc mới, hoặc sửa việc cũ khi gửi kèm `id` | Ghi |
 | `complete_task` | Đánh dấu hoàn thành | Ghi |
+| `reopen_task` | Mở lại việc đã xong | Ghi |
 | `delete_task` | Xoá việc | Ghi |
 
 ## An toàn
@@ -53,6 +54,7 @@ ChatGPT đã đổi giao diện trong năm 2026 nên đường đi tuỳ bản b
 - **Kế hoạch do AI gửi đi qua đúng bộ kiểm tra của phần nhập JSON**: sai định dạng thì bị bỏ qua và báo lỗi, không ghi nửa vời.
 - **Không nhân bản.** Việc trùng tên + dự án + ngày với một việc đang mở sẽ được cập nhật chứ không tạo mới, nên gửi lại cùng một kế hoạch vẫn an toàn.
 - Mỗi lần gọi tạo tối đa **60 việc**.
+- **Giờ tính theo Asia/Ho_Chi_Minh**, không theo giờ máy chủ. Máy chủ chạy giờ UTC nên nếu không quy đổi, "hôm nay" và "09:00" sẽ lệch 7 tiếng.
 
 ## Kỹ thuật
 
