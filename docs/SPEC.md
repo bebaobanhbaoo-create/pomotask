@@ -89,6 +89,14 @@ Nguồn đối chiếu: 6 ảnh App Store (iPhone) và ảnh Google Play của F
 
 - **Taskbar Windows**: cửa sổ trong suốt luôn trên cùng đặt pet đang chọn đứng trên taskbar kèm bong bóng thời gian còn lại (đỏ = tập trung, xanh = nghỉ, xám = tạm dừng). Bấm để chạy/tạm dừng, bấm đúp mở app, chuột phải ra menu, kéo để đổi chỗ. Tắt được trong Cài đặt -> Chung.
 
+### 1.9 Nối trợ lý AI qua MCP (đã làm)
+- **MCP server ngay trên worker**: `POST /mcp`, giao thức 2025-11-25, Streamable HTTP không trạng thái. Trợ lý (Claude, hoặc client MCP bất kỳ) đọc được việc của người dùng và tạo nhiệm vụ thẳng vào tài khoản, dùng gói thuê bao sẵn có thay vì khoá API tính tiền theo lượt.
+- **Công cụ**: `get_context`, `list_tasks`, `list_projects` (chỉ đọc); `create_tasks`, `complete_task`, `delete_task` (ghi).
+- **Khoá connector**: tạo trong Cài đặt → Tài khoản, chỉ lưu dạng băm SHA-256, hiện một lần, thu hồi được, tối đa 5 khoá.
+- **Kế hoạch do AI gửi đi qua `planImport`** — đúng bộ kiểm tra của phần nhập JSON, nên không ghi nửa vời và không nhân bản việc trùng.
+- Ghi vào D1 theo đúng cơ chế của `/sync` nên các máy nhận được ở lần đồng bộ kế tiếp.
+- Hướng dẫn cắm: [MCP.md](MCP.md).
+
 ## 2. Bố cục giao diện (desktop)
 
 - **Header**: avatar + "Đăng nhập | Đăng ký" (trái); phải: Premium, Nhóm, Rừng, Bảng xếp hạng, Báo cáo, Thông báo, Cài đặt.

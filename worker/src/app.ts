@@ -9,6 +9,7 @@ import { collection, mergePet, type PetState } from '../../client/src/core/pet/e
 import { hashPassword, randomBytes, b64url, sha256Hex, signToken, uuid, verifyPassword, verifyToken } from './crypto';
 import type { VapidKeys } from './push';
 import { resetEmail, resetPage, sendMail } from './mail';
+import { createConnectorToken, listConnectorTokens, revokeConnectorToken } from './mcp';
 
 export interface Env {
   DB: D1Database;
@@ -272,6 +273,27 @@ route('PUT', '/pet', async ({ body, env, uid }) => {
     JSON.stringify(merged),
   );
   return { updatedAt: now, state: merged };
+});
+
+// ---------------- connector keys (for AI assistants over MCP) ----------------
+
+route('GET', '/connectors', async ({ env, uid }) => {
+  const rows = await listConnectorTokens(env, await uid());
+  return { tokens: rows.map((r) => ({ id: r.token_hash, name: r.name, createdAt: r.created_at, lastUsedAt: r.last_used_at })) };
+});
+
+route('POST', '/connectors', async ({ body, env, uid }) => {
+  const id = await uid();
+  const rows = await listConnectorTokens(env, id);
+  if (rows.length >= 5) throw new HttpError(400, 'too_many_connectors');
+  const token = await createConnectorToken(env, id, typeof body.name === 'string' ? body.name : '');
+  // Shown once: only its hash is kept.
+  return { token };
+});
+
+route('DELETE', '/connectors/:id', async ({ params, env, uid }) => {
+  await revokeConnectorToken(env, await uid(), params[0]);
+  return { ok: true };
 });
 
 // ---------------- shared timer (live across devices) ----------------

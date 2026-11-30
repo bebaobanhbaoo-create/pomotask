@@ -551,6 +551,18 @@ export const en = {
   stage_size_hint: 'Width of the gap on your taskbar, and how far it sits from the right edge',
   stage_width: 'Width',
   stage_right: 'From the right',
+  connector_title: 'AI assistant (MCP)',
+  connector_hint: 'Connect Claude (or another assistant that speaks MCP) so it can read your workload and plan tasks straight into Pomotask. It uses the subscription you already pay for.',
+  connector_url: 'Server address',
+  connector_create: 'Create a key',
+  connector_new_key: 'Your new key',
+  connector_once: 'Copy it now — it is never shown again. Anyone holding it can read and change your tasks.',
+  connector_revoke: 'Revoke',
+  connector_revoke_ask: 'The assistant using this key loses access at once.',
+  connector_used: 'last used {0}',
+  connector_unused: 'not used yet',
+  connector_need_signin: 'Sign in to connect an assistant.',
+  connector_steps: 'In Claude: Settings → Connectors → Add custom connector, paste the address, and put the key in the Authorization header as "Bearer <key>".',
 };
 
 export type Dict = typeof en;

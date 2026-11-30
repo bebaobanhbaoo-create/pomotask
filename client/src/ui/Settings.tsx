@@ -16,6 +16,7 @@ import { DIFFICULTY_LABEL, type Difficulty } from '@/core/pet/config';
 import { t, type Key } from '@/i18n';
 import { Modal, Segmented, Switch } from './common';
 import { AccountPanel } from './Account';
+import { Connectors } from './Connectors';
 import { SMART_META } from './Sidebar';
 import { BACKGROUNDS, NoiseIcon, noiseName } from './TimerScreen';
 import { projectName } from './dialogs';
@@ -48,7 +49,13 @@ export function SettingsModal() {
           ))}
         </div>
         <div className="settings-body">
-          {tab === 'account' && <AccountPanel />}
+          {tab === 'account' && (
+            <>
+              <AccountPanel />
+              <div className="set-title">{t('connector_title')}</div>
+              <Connectors />
+            </>
+          )}
           {tab === 'premium' && <Premium />}
           {tab === 'general' && <General />}
           {tab === 'timer' && <TimerSettings />}

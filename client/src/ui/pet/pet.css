@@ -839,3 +839,59 @@
     height: 30px;
   }
 }
+
+/* ---------- Khoá nối trợ lý AI ---------- */
+.connectors {
+  display: grid;
+  gap: 8px;
+}
+.connectors .mcp-url,
+.fresh-key code {
+  display: block;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  background: var(--hover);
+  border-radius: 8px;
+  padding: 8px 10px;
+  word-break: break-all;
+}
+.fresh-key {
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+}
+.fresh-key .warn {
+  color: var(--accent);
+  margin: 0;
+}
+.key-list {
+  display: grid;
+  gap: 6px;
+}
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 13px;
+}
+.key-row .nm {
+  flex: 1;
+  display: grid;
+}
+.key-row .nm small {
+  font-size: 11px;
+}
+.connectors .row-btns {
+  display: flex;
+  gap: 8px;
+}
+.connectors .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
