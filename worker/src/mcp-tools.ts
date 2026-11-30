@@ -36,30 +36,13 @@ import {
   type Tables,
 } from './mcp-data';
 import { uuid } from './crypto';
-import type { Env } from './app';
+import { asString, bool, enumOf, fail, int, obj, str, type ToolDef } from './mcp-schema';
+import { reportTools } from './mcp-report';
 
-export interface ToolDef {
-  name: string;
-  title: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-  readOnly: boolean;
-  destructive?: boolean;
-  run: (args: Args, env: Env, uid: string) => Promise<unknown>;
-}
-
-type Args = Record<string, unknown>;
-
-const str = (d: string) => ({ type: 'string', description: d });
-const bool = (d: string) => ({ type: 'boolean', description: d });
-const int = (d: string, min?: number, max?: number) => ({ type: 'integer', description: d, ...(min === undefined ? {} : { minimum: min }), ...(max === undefined ? {} : { maximum: max }) });
-const enumOf = (values: string[], d: string) => ({ type: 'string', enum: values, description: d });
-const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
+export type { ToolDef } from './mcp-schema';
 
 const MAX_TASKS_PER_CALL = 60;
 const COLORS = ['#f05b4b', '#f2a65a', '#f4c430', '#4bb573', '#3d9df3', '#8a63d2', '#e05297', '#6b7280'];
-const asString = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-const fail = (message: string) => ({ error: message });
 
 /** Colour given by name or hex; anything else picks one from the palette. */
 const pickColour = (v: unknown, n: number) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim() : COLORS[n % COLORS.length]);
@@ -853,6 +836,6 @@ function pickRecords(t: Tables, ids: Partial<Record<string, string[]>>, f: (r: S
   return out;
 }
 
-export const TOOLS: ToolDef[] = [...readTools, ...taskTools, ...structureTools, ...trashTools, ...settingsTools];
+export const TOOLS: ToolDef[] = [...readTools, ...taskTools, ...structureTools, ...trashTools, ...reportTools, ...settingsTools];
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 export const EDITABLE_SETTINGS = Object.keys(EDITABLE);

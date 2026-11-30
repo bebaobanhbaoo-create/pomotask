@@ -43,6 +43,7 @@ ChatGPT đã đổi giao diện trong năm 2026 nên đường đi tuỳ bản b
 | Công cụ | Việc |
 |---|---|
 | `get_context` | Việc đang mở, quá hạn, đến hạn hôm nay, dự án, thư mục, nhãn, thống kê tập trung, cài đặt |
+| `focus_report` | Báo cáo tập trung đầy đủ — xem mục riêng bên dưới |
 | `list_tasks` | Lọc theo dự án, nhãn, ngày, quá hạn, tìm theo chữ; trả kèm id |
 | `list_structure` | Dự án (kèm thư mục, đường dẫn thư mục, màu, số việc đang mở), cây thư mục, nhãn, kèm id |
 | `get_settings` | Toàn bộ cài đặt, kèm danh sách mục sửa được |
@@ -66,6 +67,15 @@ ChatGPT đã đổi giao diện trong năm 2026 nên đường đi tuỳ bản b
 | `manage_folder` | Tạo (có thể đặt trong thư mục khác), đổi tên, chuyển sang thư mục khác, xoá |
 | `manage_tag` | Tạo, đổi tên, đổi màu, xoá |
 | `reorder` | Sắp lại thứ tự dự án, thư mục hoặc nhãn |
+
+**Báo cáo tập trung**
+
+| Công cụ | Việc |
+|---|---|
+| `focus_report` | Tổng giờ tập trung một ngày / tuần / tháng / năm hoặc khoảng ngày tự chọn; chia theo dự án, nhãn hoặc nhiệm vụ; số việc đã xong; từng ngày; so với kỳ trước; số ngày đạt mục tiêu |
+| `focus_sessions` | Từng phiên một: bắt đầu lúc nào, dài bao lâu, thuộc việc nào |
+| `log_focus` | Ghi tay một phiên đã tập trung ngoài app |
+| `delete_focus` | Xoá một bản ghi sai |
 
 **Thùng rác**
 
@@ -94,6 +104,7 @@ Cài đặt riêng của từng máy (taskbar Windows, khởi động cùng máy
 - **Thư mục lồng nhau** được; một thư mục không thể chuyển vào chính nó hay vào thư mục con của nó.
 - **Không nhân bản.** Việc trùng tên + dự án + ngày với một việc đang mở sẽ được cập nhật chứ không tạo mới, nên gửi lại cùng một kế hoạch vẫn an toàn.
 - Mỗi lần gọi tạo tối đa **60 việc**.
+- **Hẹn giờ vẫn nằm ở máy**: `log_focus` chỉ ghi lại phiên đã xong, không bật hay tắt đồng hồ đang chạy trên máy bạn.
 - **Giờ tính theo Asia/Ho_Chi_Minh**, không theo giờ máy chủ. Máy chủ chạy giờ UTC nên nếu không quy đổi, "hôm nay" và "09:00" sẽ lệch 7 tiếng.
 
 ## Kỹ thuật

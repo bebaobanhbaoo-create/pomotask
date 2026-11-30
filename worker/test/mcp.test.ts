@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FakeD1 } from './d1';
 import { handleApi, type Env } from '../src/app';
+import { today } from '../src/mcp-data';
 import { handleMcp, PROTOCOL_VERSION } from '../src/mcp';
 import { generateVapidKeys } from '../src/push';
 
@@ -372,5 +373,110 @@ describe('full control over tasks, structure and settings', () => {
     expect(bad.applied).toBe(false);
     expect(bad.rejected).toHaveLength(3);
     expect((await data('get_settings')).settings.pomodoroLength).toBe(50);
+  });
+});
+
+describe('the focus report', () => {
+  let k = '';
+  let token = '';
+  const tool = async (name: string, args: unknown = {}) => {
+    const req = new Request('https://app.test/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${k}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    });
+    return (JSON.parse(await (await handleMcp(req, env)).text()) as any).result;
+  };
+  const data = async (name: string, args: unknown = {}) => (await tool(name, args)).structuredContent;
+
+  beforeAll(async () => {
+    token = (await api('/auth/register', { body: { email: 'report@x.io', password: 'secret1' } })).data.token;
+    k = (await api('/connectors', { body: { name: 'c' }, token })).data.token;
+    await api('/sync', {
+      token,
+      body: {
+        since: 0,
+        changes: {
+          settings: [{ id: 'settings', updatedAt: 1, deleted: false, pomodoroLength: 25, shortBreakLength: 5, longBreakLength: 15, longBreakAfter: 4, dailyGoalHours: 2, defaultDue: 'none', sortMode: 'project' }],
+          projects: [{ id: 'p-default', updatedAt: 1, deleted: false, name: '', color: '#f05b4b', order: 0, folderId: null, hidden: false, isDefault: true }],
+        },
+      },
+    });
+    await data('manage_project', { action: 'create', name: 'Dự án học' });
+    await data('create_tasks', { tasks: [{ title: 'Ôn thi', project: 'Dự án học', tags: ['Học'] }, { title: 'Dọn nhà' }] });
+  });
+
+  it('logs focus on the account calendar day, not the server one', async () => {
+    // 01:00 in Vietnam is 18:00 the day before in UTC. The day must still read 2026-11-23.
+    const early = await data('log_focus', { start: '2026-11-23 01:00', minutes: 50, task: 'Ôn thi' });
+    expect(early.ok).toBe(true);
+    expect(early.day).toBe('2026-11-23');
+    expect(early.task).toBe('Ôn thi');
+
+    const sessions = await data('focus_sessions', { date: '2026-11-23' });
+    expect(sessions.count).toBe(1);
+    expect(sessions.sessions[0].start).toBe('2026-11-23 01:00');
+    expect(sessions.sessions[0].end).toBe('2026-11-23 01:50');
+    expect(sessions.sessions[0].project).toBe('Dự án học');
+    expect(sessions.sessions[0].loggedByHand).toBe(true);
+  });
+
+  it('refuses nonsense and future focus', async () => {
+    expect((await tool('log_focus', { start: 'hôm qua', minutes: 30 })).isError).toBe(true);
+    expect((await tool('log_focus', { start: '2099-01-01 09:00', minutes: 30 })).isError).toBe(true);
+    expect((await tool('log_focus', { start: '2026-11-23 09:00', minutes: 30, task: 'Không có việc này' })).isError).toBe(true);
+    expect((await tool('focus_report', { from: '2026-11-30', to: '2026-11-01' })).isError).toBe(true);
+  });
+
+  it('adds up a week, splits it by project and tag, and compares with the week before', async () => {
+    await data('log_focus', { start: '2026-11-24 09:00', minutes: 100, task: 'Ôn thi' });
+    await data('log_focus', { start: '2026-11-24 14:00', minutes: 30, task: 'Dọn nhà' });
+    await data('log_focus', { start: '2026-11-17 09:00', minutes: 60, task: 'Ôn thi' }); // the week before
+
+    const r = await data('focus_report', { period: 'week', date: '2026-11-24' });
+    expect(r.timezone).toBe('Asia/Ho_Chi_Minh');
+    expect(r.range).toEqual({ from: '2026-11-23', to: '2026-11-29' });
+    expect(r.focus.seconds).toBe((50 + 100 + 30) * 60);
+    expect(r.focus.sessions).toBe(3);
+    expect(r.comparedWithPrevious.range).toEqual({ from: '2026-11-16', to: '2026-11-22' });
+    expect(r.comparedWithPrevious.focusSeconds).toBe(60 * 60);
+    expect(r.comparedWithPrevious.changeSeconds).toBe(120 * 60);
+    expect(r.busiestDay.day).toBe('2026-11-24');
+    expect(r.perDay.find((d: any) => d.day === '2026-11-23').seconds).toBe(50 * 60);
+
+    const study = r.byProject.find((x: any) => x.name === 'Dự án học');
+    expect(study.seconds).toBe(150 * 60);
+    expect(study.share).toBe(83);
+    expect(r.byProject.find((x: any) => x.name === 'Nhiệm vụ').seconds).toBe(30 * 60);
+
+    const byTag = (await data('focus_report', { period: 'week', date: '2026-11-24', breakdown: 'tag' })).byTag;
+    expect(byTag.find((x: any) => x.name === 'Học').seconds).toBe(150 * 60);
+    const byTask = (await data('focus_report', { period: 'week', date: '2026-11-24', breakdown: 'task' })).byTask;
+    expect(byTask[0].name).toBe('Ôn thi');
+  });
+
+  it('counts the days that met the daily goal', async () => {
+    const r = await data('focus_report', { period: 'week', date: '2026-11-24' });
+    expect(r.dailyGoalHours).toBe(2);
+    // Two days had focus; only 24 November reached two hours.
+    expect(r.goal).toEqual({ focusDays: 2, goalDays: 1, rate: 50 });
+  });
+
+  it('counts finished tasks inside the period', async () => {
+    const id = (await data('list_tasks', { search: 'Dọn nhà' })).tasks[0].id;
+    await data('complete_task', { id });
+    const r = await data('focus_report', { period: 'day', date: today() });
+    expect(r.range.from).toBe(today());
+    expect(r.tasksDone).toBe(1);
+  });
+
+  it('removes a mistaken record, and it lands in the trash', async () => {
+    const s = await data('focus_sessions', { date: '2026-11-24' });
+    expect(s.count).toBe(2);
+    const gone = await data('delete_focus', { id: s.sessions[0].id });
+    expect(gone.ok).toBe(true);
+    expect((await data('focus_sessions', { date: '2026-11-24' })).count).toBe(1);
+    expect((await data('list_trash', {})).entries.some((e: any) => e.kind === 'pomodoros')).toBe(true);
+    expect((await tool('delete_focus', { id: 'nope' })).isError).toBe(true);
   });
 });
