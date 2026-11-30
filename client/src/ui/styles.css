@@ -3380,3 +3380,17 @@ kbd {
 .danger-text {
   color: var(--pri-high);
 }
+
+/* ---------- Subtasks widget on the focus screen ---------- */
+.widget .wsub-task {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget .wtask.wsub.done span {
+  text-decoration: line-through;
+  opacity: 0.55;
+}

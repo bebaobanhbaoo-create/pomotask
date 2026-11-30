@@ -161,6 +161,8 @@ export const vi: Dict = {
   hide_completed: 'Ẩn nhiệm vụ đã hoàn thành',
   mark_complete: 'Đánh dấu hoàn thành',
   mark_uncomplete: 'Đánh dấu chưa hoàn thành',
+  subtasks: 'Nhiệm vụ con',
+  subtask_progress: 'Xong {0}/{1} bước',
   start_timer: 'Bắt đầu tính giờ',
   pomodoro: 'Pomodoro',
   estimated_pomodoros: 'Số Pomodoro ước tính',

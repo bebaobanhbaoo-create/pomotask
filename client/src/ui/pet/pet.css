@@ -970,7 +970,8 @@ html.tb-root #root {
   bottom: calc(var(--bar) * 0.86);
   transform: translateX(-50%);
   z-index: 3;
-  pointer-events: none;
+  /* A hover target: it only appears while the cursor is on it or on a pet. */
+  pointer-events: auto;
   transition: left 0.12s linear;
   animation: tb-pop 0.25s ease-out;
 }

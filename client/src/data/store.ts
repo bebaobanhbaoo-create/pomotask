@@ -5,8 +5,8 @@
  */
 import { create } from 'zustand';
 import { uuid } from './id';
-import { db } from './db';
-import { defaultSettings, PROJECT_COLORS } from './defaults';
+import { db, getMeta, setMeta } from './db';
+import { WIDGETS, defaultSettings, PROJECT_COLORS } from './defaults';
 import { ENTITY_NAMES, SETTINGS_ID, type EntityMap, type EntityName, type Settings, type SyncMeta } from '@/core/types';
 export const DEFAULT_PROJECT_ID = 'default-project';
 import { isNewer, mergeRecords, stampFields, type Versioned } from '@/core/merge';
@@ -77,6 +77,24 @@ async function ensureDefaults() {
     await db.projects.put(p);
     useData.setState((st) => ({ projects: { ...st.projects, [p.id]: p } }));
   }
+  await offerNewWidgets();
+}
+
+/**
+ * A widget added in a later version would never reach anyone who has used the
+ * app: their settings already carry a `widgets` list, so filling in defaults
+ * does not touch it, and a list without the new name is indistinguishable
+ * from one the person trimmed on purpose. Each new widget is therefore
+ * offered exactly once, remembered by name, after which hiding it sticks.
+ */
+async function offerNewWidgets() {
+  const cur = useData.getState().settings[SETTINGS_ID];
+  if (!cur) return;
+  const offered = await getMeta<string[]>('widgetsOffered', []);
+  const owed = WIDGETS.filter((w) => !offered.includes(w) && !cur.widgets.includes(w));
+  await setMeta('widgetsOffered', [...new Set([...offered, ...WIDGETS])]);
+  if (!owed.length) return;
+  await patch('settings', SETTINGS_ID, { widgets: [...cur.widgets, ...owed] });
 }
 
 /** Create or update records made by the user. */

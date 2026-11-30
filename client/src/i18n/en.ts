@@ -162,6 +162,8 @@ export const en = {
   hide_completed: 'Hide Completed Tasks',
   mark_complete: 'Mark as Completed',
   mark_uncomplete: 'Mark as Uncompleted',
+  subtasks: 'Subtasks',
+  subtask_progress: '{0} of {1} steps done',
   start_timer: 'Start Timer',
   pomodoro: 'Pomodoro',
   estimated_pomodoros: 'Estimated Pomodoros',

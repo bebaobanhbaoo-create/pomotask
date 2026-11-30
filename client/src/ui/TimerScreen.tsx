@@ -12,6 +12,7 @@ import { tasksForList } from '@/core/lists';
 import { useData, useSettings, updateSettings } from '@/data/store';
 import { finishStopwatch, pauseTimer, resumeTimer, selectTask as selectTimerTask, setTimerMode, skipBreak, startBreak, startFocus, stopTimer, useTimer } from '@/timer/timerStore';
 import { completeTaskFx } from '@/app/effects';
+import { updateSubtask } from '@/data/actions';
 import { useUI } from '@/app/ui';
 import { TIMER_BACKGROUNDS, WIDGETS } from '@/data/defaults';
 import { mediaRef } from '@/data/media';
@@ -298,18 +299,29 @@ function TaskPicker({ onPick }: { onPick: (id: string | null) => void }) {
   );
 }
 
-const WIDGET_TITLES: Record<string, Key> = { focusToday: 'focus_today', todayTasks: 'today_tasks', todayRecords: 'today_records' };
+const WIDGET_TITLES: Record<string, Key> = { focusToday: 'focus_today', subtasks: 'subtasks', todayTasks: 'today_tasks', todayRecords: 'today_records' };
 
 function Widgets() {
   const st = useSettings();
   const pomosMap = useData((s) => s.pomodoros);
   const tasksMap = useData((s) => s.tasks);
   const projects = useData((s) => s.projects);
+  const subsMap = useData((s) => s.subtasks);
+  const focusTaskId = useTimer((x) => x.s.taskId);
   const today = todayKey();
   const addPop = usePopover();
   const todayPomos = useMemo(() => Object.values(pomosMap).filter((p) => !p.deleted && dayKey(p.end) === today).sort((a, b) => a.start - b.start), [pomosMap, today]);
   const total = todayPomos.reduce((a, p) => a + p.duration, 0);
   const todayTasks = tasksForList({ kind: 'smart', id: 'today' }, Object.values(tasksMap), Object.values(projects), today).filter((x) => !x.completed);
+  // The steps of whatever is being focused on, in the order they were added.
+  const subs = useMemo(
+    () => (focusTaskId ? Object.values(subsMap).filter((x) => !x.deleted && x.taskId === focusTaskId).sort((a, b) => a.order - b.order) : []),
+    [subsMap, focusTaskId],
+  );
+  const focusTask = focusTaskId ? tasksMap[focusTaskId] : undefined;
+  // Nothing to show without a task that actually has steps, so the card is
+  // left out rather than standing there empty.
+  const widgetsShown = st.widgets.filter((w) => w !== 'subtasks' || subs.length > 0);
   const hidden = WIDGETS.filter((w) => !st.widgets.includes(w));
   const hide = (w: string) => void updateSettings({ widgets: st.widgets.filter((x) => x !== w) });
 
@@ -319,6 +331,23 @@ function Widgets() {
 
   const body = (w: string) => {
     if (w === 'focusToday') return <div className="big">{formatDuration(total)}</div>;
+    if (w === 'subtasks')
+      return (
+        <>
+          <div className="wsub-task">{focusTask ? focusTask.name : ''}</div>
+          {subs.map((x) => (
+            <div key={x.id} className={'wtask wsub' + (x.completed ? ' done' : '')}>
+              <button
+                className={'check' + (x.completed ? ' on' : '')}
+                onClick={() => void updateSubtask(x.id, { completed: !x.completed })}
+                aria-label={x.completed ? t('mark_uncomplete') : t('mark_complete')}
+              />
+              <span>{x.name}</span>
+            </div>
+          ))}
+          <div className="small" style={{ opacity: 0.6 }}>{t('subtask_progress', subs.filter((x) => x.completed).length, subs.length)}</div>
+        </>
+      );
     if (w === 'todayTasks')
       return todayTasks.length ? (
         <>
@@ -351,7 +380,7 @@ function Widgets() {
 
   return (
     <div className="widgets">
-      {st.widgets.filter((w) => WIDGETS.includes(w as (typeof WIDGETS)[number])).map((w) => (
+      {widgetsShown.filter((w) => WIDGETS.includes(w as (typeof WIDGETS)[number])).map((w) => (
         <div className="widget" key={w}>
           <h4>
             <span style={{ flex: 1 }}>{t(WIDGET_TITLES[w])}</span>

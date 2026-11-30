@@ -16,7 +16,7 @@ export const THEMES: { id: string; color: string }[] = [
 
 export const TIMER_BACKGROUNDS = ['forest', 'ocean', 'mountain', 'desert', 'city', 'starry', 'lake', 'leaf', 'beach', 'trees'];
 
-export const WIDGETS = ['focusToday', 'todayTasks', 'todayRecords'] as const;
+export const WIDGETS = ['focusToday', 'subtasks', 'todayTasks', 'todayRecords'] as const;
 
 export function defaultSettings(): Settings {
   return {

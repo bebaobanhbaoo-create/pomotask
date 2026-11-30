@@ -161,25 +161,30 @@ function useWander(pets: StagePet[], busy: boolean, leadId: PetId | undefined, s
 
 export function TaskbarStage() {
   const [s, setS] = useState<TaskbarPetState>(DEFAULT);
+  const [hover, setHover] = useState(false);
   useEffect(() => {
     const d = window.pomotaskDesktop;
     d?.onPetState?.((next) => setS({ ...DEFAULT, ...(next as unknown as TaskbarPetState) }));
     d?.petReady?.();
     // The window lies over a strip of taskbar: let clicks through unless the
     // cursor is actually on a pet, so the taskbar underneath keeps working.
+    // The same test decides whether the pet is thinking out loud — the bubble
+    // is an answer to a glance, not something to sit over the taskbar all day.
     let over = false;
     const move = (e: MouseEvent) => {
-      // `.tb-think` is the clock bubble; it floats above the taskbar, so
-      // catching it costs nothing and gives a much bigger target than a pet.
+      // `.tb-think` is the bubble itself: once it is up, staying on it keeps
+      // it up, so it does not vanish as the cursor travels towards it.
       const hit = !!(document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('.pet-art, .tb-think');
       if (hit !== over) {
         over = hit;
+        setHover(hit);
         d?.petInteractive?.(hit);
       }
     };
     const leave = () => {
       if (over) {
         over = false;
+        setHover(false);
         d?.petInteractive?.(false);
       }
     };
@@ -193,7 +198,8 @@ export function TaskbarStage() {
   const pets = s.pets.length ? s.pets : DEFAULT.pets;
   const busy = s.phase !== 'idle' && s.running;
   const lead = pets.find((p) => p.lead) ?? pets[0];
-  const bubble = bubbleFor(s);
+  // Only while the cursor is on a pet: see the hit test above.
+  const bubble = hover ? bubbleFor(s) : null;
   const walkers = useWander(pets, busy, lead?.id, 0.04);
   // The thought bubble rides above whichever pet the timer belongs to.
   const leadX = (lead && walkers.get(lead.id)?.x) ?? 0.5;
