@@ -19,7 +19,20 @@ Xong. Thử nói: *"Xem việc tuần này của tôi rồi chia nhỏ việc vi
 
 ## Cắm vào ChatGPT
 
-Cùng địa chỉ và khoá, thêm ở `Plugins → + → Add custom MCP server`. Lưu ý **thao tác ghi (tạo việc) cần gói Business, Enterprise hoặc Edu**; gói Plus và Pro có thể chỉ đọc được. Nếu chỉ đọc, ChatGPT vẫn xem được việc của bạn và đề xuất kế hoạch, nhưng bạn phải tự dán vào ô Nhập lịch.
+ChatGPT đã đổi giao diện trong năm 2026 nên đường đi tuỳ bản bạn đang dùng. Thử theo thứ tự:
+
+1. **Bật Developer mode trước** (gói cá nhân bắt buộc): `Cài đặt → Apps & Connectors → Advanced`, hoặc `Cài đặt → Connectors → Advanced`. Không bật thì không thấy nút tạo connector. Gói công ty thì quản trị viên phải bật cho cả tổ chức.
+2. Vào `Cài đặt → Apps & Connectors` (bản mới gọi là **Plugins**) → **Create** hoặc dấu **+** → *Add custom MCP server*.
+3. Dán địa chỉ `https://<tên>.workers.dev/mcp`.
+4. Phần **Authentication**:
+   - Có mục **Token** hoặc **API key** thì chọn nó rồi dán khoá `pmt_...`. Đây là cách nên dùng.
+   - **Chỉ có OAuth và None** thì chọn **None**, và dán địa chỉ kèm khoá:
+     `https://<tên>.workers.dev/mcp/pmt_xxxxxxxx`
+     Máy chủ cũng nhận khoá nằm trong đường dẫn hoặc ở dạng `?key=pmt_xxxxxxxx`.
+
+**Đường dẫn chứa khoá kém an toàn hơn** vì địa chỉ dễ bị ghi vào nhật ký. Chỉ dùng khi ChatGPT không cho nhập token, và thu hồi ngay nếu lỡ chia sẻ màn hình hay dán nhầm.
+
+**Quyền ghi**: tạo và sửa nhiệm vụ cần gói **Business, Enterprise hoặc Edu**. Gói Plus và Pro có thể chỉ đọc được — các nguồn nói khác nhau, bạn thử rồi sẽ rõ. Nếu chỉ đọc, ChatGPT vẫn xem được việc của bạn và đề xuất kế hoạch, bạn dán vào ô Nhập lịch trong Pomotask.
 
 ## Trợ lý làm được gì
 
@@ -44,6 +57,6 @@ Cùng địa chỉ và khoá, thêm ở `Plugins → + → Add custom MCP server
 ## Kỹ thuật
 
 - Giao thức: MCP **2025-11-25**, Streamable HTTP, không trạng thái (không cấp `Mcp-Session-Id`).
-- Endpoint: `POST /mcp`. `GET` và `DELETE` trả 405.
+- Endpoint: `POST /mcp`. `GET` và `DELETE` trả 405. Khoá đọc từ header `Authorization: Bearer`, hoặc `?key=`, hoặc đoạn cuối đường dẫn `/mcp/<khoá>` cho client không cho đặt header.
 - Chỉ chấp nhận `Origin` của chính app, để chặn tấn công DNS rebinding từ trình duyệt; máy chủ gọi máy chủ thì không gửi `Origin`.
 - Mã nguồn: [worker/src/mcp.ts](../worker/src/mcp.ts); kiểm thử: [worker/test/mcp.test.ts](../worker/test/mcp.test.ts).

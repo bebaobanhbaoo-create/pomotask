@@ -6,7 +6,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // The MCP endpoint an AI assistant connects to.
-    if (url.pathname === '/mcp') return handleMcp(req, env);
+    if (url.pathname === '/mcp' || url.pathname.startsWith('/mcp/')) return handleMcp(req, env);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       return handleApi(req, env, url.pathname.slice(4) || '/');
     }

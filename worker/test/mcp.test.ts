@@ -154,3 +154,22 @@ describe('MCP connector', () => {
     expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { key })).status).toBe(401);
   });
 });
+
+describe('MCP keys outside the Authorization header', () => {
+  it('accepts the key as a query parameter and as a path segment', async () => {
+    const token = (await api('/auth/register', { body: { email: 'url@x.io', password: 'secret1' } })).data.token;
+    const k = (await api('/connectors', { body: { name: 'ChatGPT' }, token })).data.token;
+    const post = async (path: string) => {
+      const req = new Request('https://app.test' + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+      const res = await handleMcp(req, env);
+      return { status: res.status, data: JSON.parse(await res.text()) as any };
+    };
+    expect((await post(`/mcp?key=${k}`)).data.result.tools.length).toBeGreaterThan(0);
+    expect((await post(`/mcp/${k}`)).data.result.tools.length).toBeGreaterThan(0);
+    expect((await post('/mcp/pmt_wrong')).status).toBe(401);
+  });
+});

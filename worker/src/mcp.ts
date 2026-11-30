@@ -451,8 +451,12 @@ export async function handleMcp(req: Request, env: Env): Promise<Response> {
     return json({ jsonrpc: '2.0', error: { code: -32600, message: 'Unsupported protocol version', data: { supported: [PROTOCOL_VERSION] } } }, 400);
   }
 
+  // Preferred: a bearer token. Some clients can only put a secret in the URL,
+  // so the key is also accepted as ?key= or as the last path segment.
   const auth = req.headers.get('authorization') ?? '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const url = new URL(req.url);
+  const fromPath = /^\/mcp\/(.+)$/.exec(url.pathname)?.[1] ?? '';
+  const token = (auth.startsWith('Bearer ') ? auth.slice(7) : url.searchParams.get('key') || decodeURIComponent(fromPath)).trim();
   const uid = token ? await userForToken(env, token) : null;
   if (!uid) {
     return json({ jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized: set a Pomotask connector key as the bearer token' } }, 401, {
