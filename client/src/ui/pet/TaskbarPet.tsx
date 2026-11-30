@@ -169,7 +169,9 @@ export function TaskbarStage() {
     // cursor is actually on a pet, so the taskbar underneath keeps working.
     let over = false;
     const move = (e: MouseEvent) => {
-      const hit = !!(document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('.pet-art, .tb-bubble');
+      // `.tb-think` is the clock bubble; it floats above the taskbar, so
+      // catching it costs nothing and gives a much bigger target than a pet.
+      const hit = !!(document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('.pet-art, .tb-think');
       if (hit !== over) {
         over = hit;
         d?.petInteractive?.(hit);

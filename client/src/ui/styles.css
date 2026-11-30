@@ -3389,3 +3389,8 @@ kbd {
 .trash-row .nm > small {
   font-size: 12px;
 }
+
+.switch.off-limits {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

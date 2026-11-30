@@ -1,5 +1,6 @@
 /** Settings → Trash: what was deleted lately, and putting it back. */
 import { useMemo, useState } from 'react';
+import { errText } from './Account';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { TRASH_DAYS, byEntity, trashEntries, type TrashEntry } from '@/core/trash';
 import { purgeRecords, restoreRecords } from '@/data/actions';
@@ -34,6 +35,8 @@ export function TrashPanel() {
         else await purgeRecords(entity, ids);
       }
       toast(kind === 'restore' ? t('trash_restored', entry.head.name) : t('trash_purged'));
+    } catch (e) {
+      toast(errText(e));
     } finally {
       setBusy('');
     }

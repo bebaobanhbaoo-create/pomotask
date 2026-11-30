@@ -1,4 +1,5 @@
 /** Settings → Data: JSON export (context for a person/AI) and JSON plan import with preview. */
+import { errText } from './Account';
 import { useRef, useState } from 'react';
 import { Copy, Download, FolderOpen } from 'lucide-react';
 import type { ImportPlan } from '@/core/exchange';
@@ -66,6 +67,10 @@ export function DataSettings() {
       toast(t('json_import_done', plan.created, plan.updated));
       setText('');
       setPlan(null);
+    } catch (e) {
+      // Keep the JSON in the box: the import may have gone in part way, and
+      // the person needs to see that something went wrong before retrying.
+      toast(errText(e));
     } finally {
       setBusy(false);
     }

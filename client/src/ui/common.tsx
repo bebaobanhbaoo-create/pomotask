@@ -173,8 +173,18 @@ export function MenuItem({ icon, label, onClick, danger, right, checked }: { ico
   );
 }
 
-export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
-  return <button role="switch" aria-checked={on} aria-label={label} className={'switch' + (on ? ' on' : '')} onClick={() => onChange(!on)} />;
+export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      aria-disabled={disabled || undefined}
+      disabled={disabled}
+      aria-label={label}
+      className={'switch' + (on ? ' on' : '') + (disabled ? ' off-limits' : '')}
+      onClick={() => !disabled && onChange(!on)}
+    />
+  );
 }
 
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {

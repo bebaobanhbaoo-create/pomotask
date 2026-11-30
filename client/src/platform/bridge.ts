@@ -12,7 +12,7 @@ interface NativeDesktop {
   setProgress(p: number): void;
   openURL(url: string): void;
   setMiniMode(on: boolean): void;
-  setLaunchAtLogin(on: boolean): void;
+  setLaunchAtLogin(on: boolean): void | Promise<boolean>;
   timerState(s: { phase: string; running: boolean; display: string; task: string }): void;
   onCommand(cb: (cmd: DesktopCommand) => void): void;
   getQuickAddShortcut(): Promise<string | null>;
@@ -42,8 +42,13 @@ export function setTaskbarPet(on: boolean, layout?: { width: number; right: numb
   window.pomotaskDesktop?.setTaskbarPet?.(on, layout);
 }
 
-export function setLaunchAtLogin(on: boolean) {
-  window.pomotaskDesktop?.setLaunchAtLogin(on);
+/**
+ * Ask Windows to start the app at login, and report back what it really did.
+ * An old build answers nothing, so there the wish is taken at face value.
+ */
+export async function setLaunchAtLogin(on: boolean): Promise<boolean> {
+  const answer = await window.pomotaskDesktop?.setLaunchAtLogin(on);
+  return typeof answer === 'boolean' ? answer : on;
 }
 
 declare global {

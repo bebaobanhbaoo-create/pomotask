@@ -147,7 +147,7 @@ function General() {
       {isDesktop() && (
         <>
           <div className="set-title">{t('desktop_options')}</div>
-          <Row label={t('launch_at_login')}>
+          <Row label={t('launch_at_login')} hint={t('launch_at_login_hint')}>
             <Switch on={st.launchAtLogin} onChange={(v) => void updateSettings({ launchAtLogin: v })} label={t('launch_at_login')} />
           </Row>
           <p className="small muted">{t('close_to_tray')}</p>
@@ -217,14 +217,19 @@ function PushRow() {
   const push = usePush();
   const auth = useAuth((s) => s.auth);
   if (push.support === 'unsupported') return null;
+  // On iOS Safari the app has to be on the Home Screen first, and a push needs
+  // an account to send it to: in both cases the switch is shown but inert, so
+  // say so rather than letting it be tapped to no effect.
+  const ready = push.support === 'ok' && !!auth;
   const hint = push.support === 'needs-install' ? t('push_needs_install') : !auth ? t('push_need_signin') : t('push_hint');
   return (
     <Row label={t('push_title')} hint={hint}>
       <Switch
         on={push.enabled}
         label={t('push_title')}
+        disabled={!ready}
         onChange={async (v) => {
-          if (push.support !== 'ok' || !auth) return;
+          if (!ready) return;
           if (!v) return void disablePush();
           try {
             if (!(await enablePush())) toast(t('push_denied'));

@@ -112,6 +112,13 @@ function scheduleRefresh(delay = 400) {
   }, delay);
 }
 
+/** Throw the pet collection away, for "delete cloud data". */
+export async function clearPet() {
+  const state = initialPet();
+  usePet.setState({ state, ...derive(state) });
+  await setMeta('pet', { state });
+}
+
 export async function loadPet() {
   const saved = await getMeta<{ state: PetState } | null>('pet', null);
   const state = saved?.state?.events ? saved.state : initialPet();

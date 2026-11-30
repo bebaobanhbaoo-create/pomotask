@@ -60,7 +60,11 @@ export function Connectors() {
 
   const revoke = async (row: TokenRow) => {
     if (!(await confirm({ title: t('connector_revoke'), message: t('connector_revoke_ask'), buttons: [{ label: t('connector_revoke'), value: 'x', danger: true }] }))) return;
-    await api(`/connectors/${row.id}`, { method: 'DELETE' });
+    try {
+      await api(`/connectors/${row.id}`, { method: 'DELETE' });
+    } catch (e) {
+      return setErr(errText(e));
+    }
     if (fresh) setFresh(null);
     load();
   };

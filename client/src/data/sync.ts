@@ -9,6 +9,7 @@ import { api, ApiError, saveAuth, useAuth, type Auth } from './api';
 import { getMeta, setMeta } from './db';
 import { disablePush, usePush } from '@/platform/webpush';
 import { applyRemote, clearLocal, dirtyRecords, hasDirty, markClean, onLocalChange } from './store';
+import { clearPet } from '@/pet/petStore';
 
 type Changes = { [K in EntityName]?: EntityMap[K][] };
 
@@ -162,4 +163,8 @@ export async function deleteCloudData() {
   await api('/account/data', { method: 'DELETE' });
   await setMeta('syncCursor', 0);
   await clearLocal();
+  // The pet collection is an event log kept outside the entity tables, and the
+  // next sync merges server and local as a union: leave it here and it would
+  // upload itself back into the account we just emptied.
+  await clearPet();
 }

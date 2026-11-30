@@ -44,6 +44,32 @@ const img = (name) => {
 };
 const icon = () => img('icon.png');
 
+/**
+ * Does Windows really start this app? `openAtLogin` lies on Windows whenever
+ * the registry entry was written with arguments, so the honest answer is the
+ * other field; keep both, in case a future Electron swaps which one is right.
+ */
+function launchesAtLogin() {
+  if (!app.isPackaged) return false;
+  const s = app.getLoginItemSettings();
+  return !!(s.executableWillLaunchAtLogin || s.openAtLogin);
+}
+
+/**
+ * Started by Windows rather than by the user. The installer registers the app
+ * with --hidden, but Windows has been known to drop the arguments, so the
+ * login item's own account of itself is the fallback.
+ */
+function startedByWindows() {
+  if (process.argv.includes('--hidden')) return true;
+  try {
+    const s = app.getLoginItemSettings();
+    return !!(s.wasOpenedAtLogin || s.wasOpenedAsHidden);
+  } catch {
+    return false;
+  }
+}
+
 /** Ask the renderer to do something (start, pause, quick-add…). */
 const command = (cmd) => {
   if (!win) return;
@@ -73,7 +99,9 @@ function createWindow() {
   win.on('page-title-updated', (e) => e.preventDefault());
   if (st.maximized) win.maximize();
   win.once('ready-to-show', () => {
-    if (!process.argv.includes('--hidden')) win.show();
+    // Started by Windows: stay in the tray rather than jumping in front of
+    // whatever the person is doing one second after they log in.
+    if (!startedByWindows()) win.show();
     updateThumbar();
   });
 
@@ -368,9 +396,10 @@ ipcMain.on('progress', (_e, p) => win && win.setProgressBar(typeof p === 'number
 ipcMain.on('open-url', (_e, url) => /^https?:/.test(url) && shell.openExternal(url));
 ipcMain.on('mini-mode', (_e, on) => setMini(!!on));
 ipcMain.handle('quick-add-shortcut', () => quickAddShortcut);
-ipcMain.on('launch-at-login', (_e, on) => {
-  if (!app.isPackaged) return; // only meaningful for the installed app
+ipcMain.handle('launch-at-login', (_e, on) => {
+  if (!app.isPackaged) return !!on; // only meaningful for the installed app
   app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] });
+  return launchesAtLogin();
 });
 ipcMain.on('taskbar-pet', (_e, on, layout) => setTaskbarPet(!!on, layout));
 ipcMain.on('pet-state', (_e, s) => {

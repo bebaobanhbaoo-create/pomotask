@@ -60,7 +60,11 @@ function Palette() {
       cmds.push({ id: 'c-mini', group: t('cmd_commands'), icon: <Minimize2 size={16} />, label: t('mini_window'), run: () => { useUI.setState({ miniMode: true }); setMiniMode(true); } });
 
     const lists: Item[] = [
-      ...settings().visibleSmartLists.map((id) => ({ id: 's-' + id, group: t('cmd_lists'), icon: SMART_META[id].icon, label: t(SMART_META[id].label), run: () => openList({ kind: 'smart', id }) })),
+      // A list id can arrive from another device running a different version;
+      // skip what this build does not know rather than throwing the palette away.
+      ...settings()
+        .visibleSmartLists.filter((id) => SMART_META[id])
+        .map((id) => ({ id: 's-' + id, group: t('cmd_lists'), icon: SMART_META[id].icon, label: t(SMART_META[id].label), run: () => openList({ kind: 'smart', id }) })),
       ...Object.values(projects)
         .filter((p) => !p.deleted && !p.hidden)
         .sort((a, b) => a.order - b.order)

@@ -15,7 +15,7 @@
     "typecheck": "tsc -p . --noEmit",
     "desktop": "vite build && electron .",
     "dist:win": "vite build && electron-builder --win nsis",
-    "ios:sync": "vite build && cap sync ios"
+    "ios:sync": "vite build && cap sync ios && node scripts/fix-ios-spm.mjs"
   },
   "build": {
     "appId": "app.pomotask.desktop",

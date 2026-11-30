@@ -895,3 +895,211 @@
   align-items: center;
   gap: 6px;
 }
+
+/* ---- Sân khấu trên taskbar (cửa sổ trong suốt của Electron) ---- */
+html.tb-root,
+html.tb-root body,
+html.tb-root #root {
+  background: transparent !important;
+  margin: 0;
+  overflow: hidden;
+  height: 100%;
+}
+.tb-stage {
+  position: relative;
+  height: 100vh;
+  user-select: none;
+  /* The bottom --bar pixels sit on the taskbar; above it is room for the clock. */
+  --bar: 46px;
+}
+/* The painted platform: the carved ends keep their shape, the middle stretches. */
+/*
+ * The painted platform. Its carved ends keep their own proportions: the border
+ * width is set from the strip's aspect, so only the plain middle stretches.
+ */
+.tb-floor {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: calc(var(--bar) * 0.46);
+  border-style: solid;
+  border-width: 0 calc(var(--bar) * 0.58);
+  border-image-slice: 0 150 0 150 fill;
+  border-image-repeat: stretch;
+  pointer-events: none;
+}
+.tb-slot {
+  position: absolute;
+  bottom: calc(var(--bar) * 0.14);
+  transform: translateX(-50%);
+  transition: left 0.12s linear;
+  line-height: 0;
+}
+.tb-stage .pet-art {
+  -webkit-app-region: no-drag;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3));
+}
+.tb-stage .pet-art.tap:active {
+  transform: scale(0.94);
+}
+.tb-heart {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  transform: translateX(-50%);
+  color: #ff5f87;
+  font-size: 13px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  animation: tb-heart 2.4s ease-out infinite;
+}
+@keyframes tb-heart {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.7);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(1.1);
+  }
+}
+/* The time rides above the pet as a thought bubble; it may rise past the taskbar. */
+.tb-think {
+  position: absolute;
+  bottom: calc(var(--bar) * 0.86);
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+  transition: left 0.12s linear;
+  animation: tb-pop 0.25s ease-out;
+}
+.tb-think .bub {
+  display: block;
+  background: #f05b4b;
+  color: #fff;
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  text-align: center;
+  max-width: 124px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+}
+.tb-think small {
+  display: block;
+  font-size: 9px;
+  font-weight: 500;
+  opacity: 0.92;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-think i {
+  position: absolute;
+  left: 50%;
+  border-radius: 50%;
+  background: #f05b4b;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.tb-think .d1 {
+  width: 6px;
+  height: 6px;
+  bottom: -7px;
+  margin-left: -7px;
+}
+.tb-think .d2 {
+  width: 3.5px;
+  height: 3.5px;
+  bottom: -13px;
+  margin-left: -12px;
+}
+.tb-think.break .bub,
+.tb-think.break i {
+  background: #3fb27f;
+}
+.tb-think.idle .bub,
+.tb-think.idle i {
+  background: #6f7382;
+}
+/* A taskbar at the top of the screen: the clock hangs under the pets instead. */
+.tb-stage.at-top .tb-floor,
+.tb-stage.at-top .tb-slot {
+  bottom: auto;
+}
+.tb-stage.at-top .tb-floor {
+  top: calc(var(--bar) * 0.34);
+}
+.tb-stage.at-top .tb-slot {
+  top: calc(var(--bar) * 0.06);
+}
+.tb-stage.at-top .tb-think {
+  bottom: auto;
+  top: calc(var(--bar) * 0.86);
+}
+.tb-stage.at-top .tb-think .d1 {
+  bottom: auto;
+  top: -7px;
+}
+.tb-stage.at-top .tb-think .d2 {
+  bottom: auto;
+  top: -13px;
+}
+@keyframes tb-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+/* ---- Cài đặt sân khấu ---- */
+.stage-picks {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.stage-picks .pick {
+  width: 58px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--hover);
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+}
+.stage-picks .pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.stage-picks .pick.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.stage-nums {
+  display: flex;
+  gap: 8px;
+}
+.stage-nums label {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.stage-nums .input {
+  width: 78px;
+  height: 30px;
+}

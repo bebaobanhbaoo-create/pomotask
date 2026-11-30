@@ -98,22 +98,33 @@ export function initDesktop() {
   let petSig: string | null = null;
   const syncPetWindow = () => {
     const st = settings();
-    const sig = JSON.stringify([st.taskbarPet, st.taskbarStageWidth, st.taskbarStageRight]);
+    // Turning the whole pet feature off hides its switch, so the stage has to
+    // follow the feature as well as its own setting or it would be stranded
+    // on the taskbar with nothing left in Settings to close it.
+    const on = st.featurePet && st.taskbarPet;
+    const sig = JSON.stringify([on, st.taskbarStageWidth, st.taskbarStageRight]);
     if (sig !== petSig) {
       petSig = sig;
-      setTaskbarPet(st.taskbarPet, { width: st.taskbarStageWidth, right: st.taskbarStageRight });
+      setTaskbarPet(on, { width: st.taskbarStageWidth, right: st.taskbarStageRight });
     }
   };
   useData.subscribe(syncPetWindow);
   syncPetWindow();
-  // Keep the Windows login item in sync with the setting.
+  // Keep the Windows login item in sync with the setting, and the setting in
+  // sync with Windows: a reinstall moves the executable and a cleanup tool can
+  // drop the entry, so what the switch shows has to be the real state.
   let launch: boolean | null = null;
+  const applyLaunch = async (wanted: boolean) => {
+    launch = wanted;
+    const real = await setLaunchAtLogin(wanted);
+    if (real !== wanted && settings().launchAtLogin === wanted) {
+      launch = real;
+      await updateSettings({ launchAtLogin: real });
+    }
+  };
   useData.subscribe(() => {
     const v = settings().launchAtLogin;
-    if (v !== launch) {
-      launch = v;
-      setLaunchAtLogin(v);
-    }
+    if (v !== launch) void applyLaunch(v);
   });
-  setLaunchAtLogin((launch = settings().launchAtLogin));
+  void applyLaunch(settings().launchAtLogin);
 }
